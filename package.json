@@ -1,0 +1,25 @@
+{
+  "name": "ratlab",
+  "private": true,
+  "version": "1.0.0",
+  "description": "RatLab — 3D-лабиринт от первого лица на TypeScript и Three.js",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "generate": "node scripts/generate-maze.ts"
+  },
+  "dependencies": {
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/three": "0.186.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.7",
+    "vitest": "5.0.5"
+  }
+}
