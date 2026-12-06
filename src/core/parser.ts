@@ -1,19 +1,19 @@
 // Чтение формата YZL v1:
 //
 //   ; комментарий
-//   name: Малый розарий
+//   name: Шлюз-01
 //   ---
 //   #####
 //   #S  E
 //   #####
 //   ---
 //
-// «#» — изгородь, пробел или «.» — гравий, «S» — старт, «E» — выход в наружной изгороди.
+// «#» — картонная стенка, пробел или «.» — стол, «S» — старт, «E» — шлюз-выход в наружной стене.
 
-import { EXIT, HEDGE, Maze, PATH, START, cell, type Cell } from './maze.ts';
+import { EXIT, Maze, PATH, START, WALL, cell, type Cell } from './maze.ts';
 import { shortestPathLength } from './pathfinding.ts';
 
-export const SEPARATOR = '---';
+const SEPARATOR = '---';
 
 /** Ошибка в файле лабиринта; line — номер строки файла (с 1), если известен. */
 export class MazeFormatError extends Error {
@@ -72,7 +72,7 @@ export function parseMaze(text: string, defaultName = 'Без названия',
       if (!isMazeChar(ch))
         throw new MazeFormatError(`неизвестный символ «${ch}» в позиции ${col + 1} (допустимы # пробел . S E)`, line);
     });
-    grid.push(chars.map((ch) => (ch === '.' ? PATH : ch)).join('').padEnd(width, HEDGE));
+    grid.push(chars.map((ch) => (ch === '.' ? PATH : ch)).join('').padEnd(width, WALL));
     lineOfRow.push(line);
   }
 
@@ -92,12 +92,12 @@ export function parseMaze(text: string, defaultName = 'Без названия',
   const onBorder = (c: number, r: number) => c === 0 || r === 0 || c === width - 1 || r === height - 1;
   for (const e of exits) {
     if (!onBorder(e.col, e.row))
-      throw new MazeFormatError(`выход E (позиция ${e.col + 1}) должен быть в наружной изгороди`, lineOfRow[e.row]);
+      throw new MazeFormatError(`выход E (позиция ${e.col + 1}) должен быть в наружной стене`, lineOfRow[e.row]);
   }
   for (let r = 0; r < height; r++) {
     for (let c = 0; c < width; c++) {
-      if (onBorder(c, r) && grid[r][c] !== HEDGE && grid[r][c] !== EXIT)
-        throw new MazeFormatError(`дыра в наружной изгороди (позиция ${c + 1}); на краю допустимы только # и E`, lineOfRow[r]);
+      if (onBorder(c, r) && grid[r][c] !== WALL && grid[r][c] !== EXIT)
+        throw new MazeFormatError(`дыра в наружной стене (позиция ${c + 1}); на краю допустимы только # и E`, lineOfRow[r]);
     }
   }
 
@@ -123,5 +123,3 @@ export function baseName(fileName: string): string {
 export function loadMazeFromBytes(bytes: Uint8Array, fileName: string): Maze {
   return parseMaze(decodeMazeBytes(bytes), baseName(fileName), fileName);
 }
-
-export { shortestPathLength } from './pathfinding.ts';

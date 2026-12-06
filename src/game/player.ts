@@ -9,7 +9,7 @@ import {
   ACCELERATION, DEG, EYE_HEIGHT, HEAD_BOB, MOUSE_SENSITIVITY, PLAYER_RADIUS, RUN_SPEED, STRIDE, TILE, TURN_ACCELERATION,
   TURN_SPEED, WALK_SPEED,
 } from './config.ts';
-import type { Footsteps } from './footsteps.ts';
+import type { Sounds } from './sounds.ts';
 import type { Input } from './input.ts';
 import { tileAt } from './world/coords.ts';
 import type { LabWorld } from './world/world.ts';
@@ -48,11 +48,11 @@ export class Player {
   private turnVel = 0;
   private readonly rightVec = new THREE.Vector3();
   private readonly world: LabWorld;
-  private readonly steps: Footsteps | undefined;
+  private readonly sounds: Sounds | undefined;
 
-  constructor(world: LabWorld, steps?: Footsteps) {
+  constructor(world: LabWorld, sounds?: Sounds) {
     this.world = world;
-    this.steps = steps;
+    this.sounds = sounds;
     const start = world.startPose();
     this.x = start.x;
     this.z = start.z;
@@ -108,8 +108,8 @@ export class Player {
     const ox = this.x;
     const oz = this.z;
     let p = moveCircle(this.x, this.z, this.vx * dt, this.vz * dt, PLAYER_RADIUS, this.world.isSolid, TILE);
-    p = pushFromCircles(p.x, p.z, PLAYER_RADIUS, this.world.posts);
-    p = resolve(p.x, p.z, PLAYER_RADIUS, this.world.isSolid, TILE);   // стойка могла толкнуть в стенку
+    p = pushFromCircles(p.x, p.z, PLAYER_RADIUS, this.world.stands);
+    p = resolve(p.x, p.z, PLAYER_RADIUS, this.world.isSolid, TILE);   // стойка могла толкнуть в стену
     this.x = p.x;
     this.z = p.z;
     const moved = Math.hypot(this.x - ox, this.z - oz);
@@ -123,7 +123,7 @@ export class Player {
     this.stepAcc += moved;
     if (this.stepAcc >= STRIDE) {
       this.stepAcc -= STRIDE;
-      this.steps?.play(c.run);
+      this.sounds?.playStep(c.run);
     }
     const walking = Math.min(1, Math.hypot(this.vx, this.vz) / WALK_SPEED);
     this.bobWeight += (walking - this.bobWeight) * expSmooth(8, dt);

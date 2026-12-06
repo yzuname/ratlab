@@ -1,73 +1,36 @@
-// Игровой HUD, полупрозрачные крысиные усы по краям экрана (с переключением) и окна паузы/победы.
+// Игровой HUD: таймер, подсказки, панель ввода кода двери, полупрозрачные крысиные усы; окна паузы и победы.
 
-import type { CodeLockDoor } from '../core/codeLock.ts';
+import type { Door } from '../core/tubes.ts';
 import { el, formatTime } from './dom.ts';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-/** Создаёт симметричный SVG-силуэт крысиных усов: левые идут веером влево, правые — вправо. */
-function buildWhiskersOverlay(): { root: HTMLDivElement; left: SVGSVGElement; right: SVGSVGElement } {
+/** SVG усов одной стороны: кривые заданы для правой (корень у мордочки, x ≈ 0), левая — их зеркало. */
+function whiskersSvg(side: 'left' | 'right'): string {
   const W = 320;
   const H = 180;
-  // Кривые заданы для правой стороны (корень у мордочки слева x≈0, кончики тянутся вправо).
-  const curves: readonly [number, number, number, number, number, number, number][] = [
+  const mx = (x: number) => (side === 'right' ? x : W - x);
+  // x0, y0, контрольная точка, x1, y1, толщина
+  const paths = [
     [2, 174, 118, 96, 278, 56, 2.3],
     [2, 178, 128, 122, 308, 102, 2.0],
     [2, 182, 120, 148, 286, 144, 1.75],
     [6, 186, 98, 168, 224, 172, 1.45],
-  ];
-
-  const makeSide = (side: 'left' | 'right'): SVGSVGElement => {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.setAttribute('class', `whisker-side ${side}`);
-
-    const defs = document.createElementNS(SVG_NS, 'defs');
-    const grad = document.createElementNS(SVG_NS, 'linearGradient');
-    const gradId = `whisker-grad-${side}`;
-    grad.setAttribute('id', gradId);
-    grad.setAttribute('gradientUnits', 'userSpaceOnUse');
-    grad.setAttribute('x1', side === 'right' ? '0' : String(W));
-    grad.setAttribute('y1', String(H));
-    grad.setAttribute('x2', side === 'right' ? String(W) : '0');
-    grad.setAttribute('y2', '70');
-
-    const stop0 = document.createElementNS(SVG_NS, 'stop');
-    stop0.setAttribute('offset', '0%');
-    stop0.setAttribute('stop-color', '#f7f5ef');
-    stop0.setAttribute('stop-opacity', '0.52');
-
-    const stop1 = document.createElementNS(SVG_NS, 'stop');
-    stop1.setAttribute('offset', '100%');
-    stop1.setAttribute('stop-color', '#f7f5ef');
-    stop1.setAttribute('stop-opacity', '0.14');
-
-    grad.append(stop0, stop1);
-    defs.append(grad);
-    svg.append(defs);
-
-    const mx = (x: number) => (side === 'right' ? x : W - x);
-    for (const [x0, y0, cx, cy, x1, y1, width] of curves) {
-      const p = document.createElementNS(SVG_NS, 'path');
-      p.setAttribute('d', `M ${mx(x0)} ${y0} Q ${mx(cx)} ${cy} ${mx(x1)} ${y1}`);
-      p.setAttribute('fill', 'none');
-      p.setAttribute('stroke', `url(#${gradId})`);
-      p.setAttribute('stroke-width', String(width));
-      p.setAttribute('stroke-linecap', 'round');
-      svg.append(p);
-    }
-    return svg;
-  };
-  const left = makeSide('left');
-  const right = makeSide('right');
-  const root = el('div', { className: 'whiskers' });
-  root.append(left, right);
-  return { root, left, right };
+  ].map(([x0, y0, cx, cy, x1, y1, width]) =>
+    `<path d="M ${mx(x0)} ${y0} Q ${mx(cx)} ${cy} ${mx(x1)} ${y1}" stroke-width="${width}"/>`);
+  return `
+    <svg class="whisker-side ${side}" viewBox="0 0 ${W} ${H}" fill="none" stroke="url(#whisker-grad-${side})" stroke-linecap="round">
+      <defs>
+        <linearGradient id="whisker-grad-${side}" gradientUnits="userSpaceOnUse" x1="${mx(0)}" y1="${H}" x2="${mx(W)}" y2="70">
+          <stop offset="0%" stop-color="#f7f5ef" stop-opacity="0.52"/>
+          <stop offset="100%" stop-color="#f7f5ef" stop-opacity="0.14"/>
+        </linearGradient>
+      </defs>
+      ${paths.join('')}
+    </svg>`;
 }
 
 export class Hud {
   readonly root = el('div', { className: 'hud hidden' });
-  private readonly whiskers = buildWhiskersOverlay();
+  private readonly whiskers = el('div', { className: 'whiskers' });
   private readonly timer = el('div', { className: 'timer', text: '00:00' });
   private readonly name = el('div', { className: 'name' });
   private readonly hint = el('div', {
@@ -82,21 +45,21 @@ export class Hud {
   private readonly doorCaret = el('span', { className: 'door-caret' });
   private readonly doorStatus = el('div', { className: 'door-status' });
   private whiskersOn = true;
-  private doorVisible = false;
-  private lastDoorSig = '';
+  private doorShown = '';   // состояние двери на панели; пусто — панель скрыта
 
   constructor() {
     const inputField = el('span', { className: 'door-input' }, this.doorDigits, this.doorCaret);
     const row = el('div', { className: 'door-row' }, this.doorExpr, inputField);
     this.doorBox.append(this.doorTitle, row, this.doorStatus);
-    this.root.append(this.whiskers.root, this.timer, this.name, this.doorBox, this.lockHint, this.hint);
+    this.whiskers.innerHTML = whiskersSvg('left') + whiskersSvg('right');
+    this.root.append(this.whiskers, this.timer, this.name, this.doorBox, this.lockHint, this.hint);
   }
 
   get whiskersEnabled(): boolean { return this.whiskersOn; }
 
   toggleWhiskers(): void {
     this.whiskersOn = !this.whiskersOn;
-    this.whiskers.root.classList.toggle('hidden', !this.whiskersOn);
+    this.whiskers.classList.toggle('hidden', !this.whiskersOn);
   }
 
   show(mazeName: string): void {
@@ -117,68 +80,54 @@ export class Hud {
     this.updateDoor(undefined);
   }
 
-  /** Обновить панель ввода кода для запертой двери (выхода или трубы). */
-  updateDoor(door: CodeLockDoor | undefined): void {
-    if (!door) {
-      if (this.doorVisible) {
-        this.doorVisible = false;
-        this.lastDoorSig = '';
-        this.doorBox.classList.add('hidden');
-        this.doorBox.classList.remove('wrong', 'correct', 'portal');
-      }
-      return;
-    }
+  /** Панель ввода кода: запертая дверь рядом (шлюз или труба) либо только что открытая. */
+  updateDoor(door: Door | undefined): void {
+    const shown = door ? `${door.kind}|${door.task.expr}|${door.state}|${door.input}|${door.feedback}` : '';
+    if (shown === this.doorShown) return;
+    this.doorShown = shown;
+    const box = this.doorBox.classList;
+    box.remove('wrong', 'correct', 'tube');
+    box.toggle('hidden', !door);
+    if (!door) return;
 
-    const sig = `${door.kind}|${door.skipSteps ?? 0}|${door.task.question}|${door.state}|${door.input}|${door.feedback}`;
-    if (this.doorVisible && sig === this.lastDoorSig) return;
-    this.doorVisible = true;
-    this.lastDoorSig = sig;
-
-    const isPortal = door.kind === 'portal';
+    const tube = door.kind === 'tube';
     const unlocked = door.state !== 'locked';
     const wrong = door.feedback === 'wrong';
-    const expr = door.task.question.replace(/\s*=\s*\?$/, '');
-
-    this.doorTitle.textContent = isPortal
-      ? unlocked
-        ? 'ТРУБА ОТКРЫТА!'
-        : `ТРУБА · СРЕЗКА (−${door.skipSteps ?? 0} ШАГОВ)`
-      : unlocked
-        ? 'ШЛЮЗ ОТКРЫТ!'
-        : 'ШЛЮЗ ЗАПЕРТ · ВВЕДИТЕ ОТВЕТ';
-    this.doorExpr.textContent = `${expr} =`;
-    this.doorDigits.textContent = unlocked ? `✓ ${door.task.answer}` : door.input;
-    this.doorCaret.classList.toggle('hidden', unlocked);
-    this.doorStatus.textContent = unlocked
-      ? isPortal
-        ? 'Верно! Забегай внутрь трубы!'
-        : 'Верно! Дверь открывается — вперёд за сыром!'
-      : wrong
+    if (unlocked) {
+      this.doorTitle.textContent = tube ? 'ТРУБА ОТКРЫТА!' : 'ШЛЮЗ ОТКРЫТ!';
+      this.doorStatus.textContent = tube ? 'Верно! Забегай внутрь трубы!' : 'Верно! Дверь открывается — вперёд за сыром!';
+    } else {
+      this.doorTitle.textContent = door.kind === 'tube' ? `ТРУБА · СРЕЗКА (−${door.skipSteps} ШАГОВ)` : 'ШЛЮЗ ЗАПЕРТ · ВВЕДИТЕ ОТВЕТ';
+      this.doorStatus.textContent = wrong
         ? 'Неверно — попробуйте ещё раз'
         : 'Введите ответ цифрами · Backspace — стереть · Enter — проверить';
+    }
+    this.doorExpr.textContent = `${door.task.expr} =`;
+    this.doorDigits.textContent = unlocked ? `✓ ${door.task.answer}` : door.input;
+    this.doorCaret.classList.toggle('hidden', unlocked);
 
-    this.doorBox.classList.remove('hidden', 'wrong', 'correct', 'portal');
-    if (isPortal) this.doorBox.classList.add('portal');
-    if (unlocked) this.doorBox.classList.add('correct');
-    else if (wrong) {
-      // Перезапуск анимации встряски при повторной ошибке
-      void this.doorBox.offsetWidth;
-      this.doorBox.classList.add('wrong');
+    box.toggle('tube', tube);
+    box.toggle('correct', unlocked);
+    if (wrong && !unlocked) {
+      void this.doorBox.offsetWidth;   // перезапуск анимации встряски при повторной ошибке
+      box.add('wrong');
     }
   }
 
   update(elapsed: number, mouseLocked: boolean, timeSec: number, scurryPhase: number, scurryAmount: number): void {
     this.timer.textContent = formatTime(elapsed);
-    this.hint.classList.toggle('faded', elapsed > 9 || this.doorVisible);   // подсказка плавно исчезает
-    this.lockHint.classList.toggle('faded', mouseLocked || this.doorVisible);
+    const doorVisible = this.doorShown !== '';
+    this.hint.classList.toggle('faded', elapsed > 9 || doorVisible);
+    this.lockHint.classList.toggle('faded', mouseLocked || doorVisible);
 
     if (this.whiskersOn) {
-      // Лёгкое живое подёргивание усов от корня у мордочки (дыхание + ритм бега крысы)
+      // Усы подёргиваются от корня у мордочки: дыхание и ритм бега.
+      const [left, right] = this.whiskers.children as HTMLCollectionOf<SVGSVGElement>;
       const idle = Math.sin(timeSec * 3.2) * 0.9 + Math.sin(timeSec * 7.8) * 0.35;
       const runSway = Math.sin(scurryPhase) * 2.8 * scurryAmount;
       const runBob = Math.abs(Math.sin(scurryPhase)) * 5.0 * scurryAmount;
-      this.whiskers.left.style.transform = `translateY(${runBob.toFixed(1)}px) rotate(${(idle + runSway).toFixed(2)}deg)`;
-      this.whiskers.right.style.transform = `translateY(${runBob.toFixed(1)}px) rotate(${(-idle + runSway).toFixed(2)}deg)`;
+      left.style.transform = `translateY(${runBob.toFixed(1)}px) rotate(${(idle + runSway).toFixed(2)}deg)`;
+      right.style.transform = `translateY(${runBob.toFixed(1)}px) rotate(${(-idle + runSway).toFixed(2)}deg)`;
     }
   }
 }
@@ -198,5 +147,4 @@ export class Overlay {
   }
 
   hide(): void { this.root.classList.add('hidden'); }
-  get visible(): boolean { return !this.root.classList.contains('hidden'); }
 }

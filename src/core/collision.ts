@@ -1,4 +1,4 @@
-// Столкновения игрока (круг) с клетками-изгородями и столбиками на плоскости. Чистая математика.
+// Столкновения игрока (круг) с клетками-стенами и стойками на плоскости. Чистая математика.
 // Клетка (gx, gz) занимает квадрат [gx*T, (gx+1)*T] x [gz*T, (gz+1)*T].
 
 export type SolidFn = (gx: number, gz: number) => boolean;
@@ -7,7 +7,7 @@ export interface Point { x: number; z: number }
 
 /**
  * Сдвинуть круг на (dx, dz) со скольжением вдоль стен.
- * Длинный сдвиг режется на шаги, чтобы при просадке FPS нельзя было проскочить сквозь изгородь.
+ * Длинный сдвиг режется на шаги, чтобы при просадке FPS нельзя было проскочить сквозь стену.
  */
 export function moveCircle(
   x: number,
@@ -25,7 +25,7 @@ export function moveCircle(
   return p;
 }
 
-/** Вытолкнуть круг из всех пересекающихся с ним клеток-изгородей. */
+/** Вытолкнуть круг из всех пересекающихся с ним клеток-стен. */
 export function resolve(x: number, z: number, radius: number, isSolid: SolidFn, tile: number): Point {
   for (let iter = 0; iter < 4; iter++) {
     let pushed = false;
@@ -71,7 +71,7 @@ export function resolve(x: number, z: number, radius: number, isSolid: SolidFn, 
   return { x, z };
 }
 
-/** Вытолкнуть круг из круглых препятствий (столбики). */
+/** Вытолкнуть круг из круглых препятствий (стойки карточек). */
 export function pushFromCircles(x: number, z: number, radius: number, obstacles: readonly Circle[]): Point {
   for (const o of obstacles) {
     const dx = x - o.x;

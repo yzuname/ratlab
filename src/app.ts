@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import type { Maze } from './core/maze.ts';
 import { FIELD_OF_VIEW, LAB_FOG } from './game/config.ts';
-import { Footsteps } from './game/footsteps.ts';
+import { Sounds } from './game/sounds.ts';
 import { Input } from './game/input.ts';
 import { GameSession } from './game/session.ts';
 import { SharedResources } from './game/world/world.ts';
@@ -37,7 +37,7 @@ export class App {
   private readonly controller = new AbortController();
 
   private resources?: SharedResources;
-  private footsteps?: Footsteps;
+  private sounds?: Sounds;
   private session?: GameSession;
   private state: State = 'menu';
   private lastTime = 0;
@@ -100,7 +100,7 @@ export class App {
     this.input.dispose();
     this.menu.dispose();
     this.resources?.dispose();
-    this.footsteps?.dispose();
+    this.sounds?.dispose();
     this.renderer.dispose();
   }
 
@@ -151,14 +151,14 @@ export class App {
 
     if (userGesture) {
       // Звук и захват мыши браузер разрешает только синхронно в ответ на действие пользователя.
-      this.footsteps ??= new Footsteps();
-      this.footsteps.resume();
+      this.sounds ??= new Sounds();
+      this.sounds.resume();
       this.input.lock();
     }
 
     const mount = () => {
       if (token !== this.loadToken || this.controller.signal.aborted) return;
-      const session = new GameSession(maze, this.ensureResources(), this.footsteps, {
+      const session = new GameSession(maze, this.ensureResources(), this.sounds, {
         at: this.debug.at,
         autowalk: this.debug.autowalk,
         speed: this.debug.speed,

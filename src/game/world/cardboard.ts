@@ -1,14 +1,14 @@
-// Геометрия стен из гофрированного картона с разными оттенками упаковочных коробок,
-// лёгкой «ручной» неровностью кромки и картонными перемычками-шлюзами над выходами.
+// Геометрия стен из гофрированного картона: разные оттенки упаковочных коробок,
+// лёгкая неровность верхней кромки и картонные перемычки-шлюзы над выходами.
 
 import * as THREE from 'three';
 
 import type { Maze } from '../../core/maze.ts';
 import { TILE as T, WALL_HEIGHT as WH } from '../config.ts';
-import { MeshBuilder, v3, type RGB, type V3 } from './meshBuilder.ts';
+import { MeshBuilder, shade, v3, type RGB, type V3 } from './meshBuilder.ts';
 import { WALL_ATLAS_COLS, WALL_ATLAS_ROWS, WALL_VARIANT_COUNT } from './textures.ts';
 
-// Разные оттенки упаковочного картона (лёгкие множители, чтобы мультяшная графика оставалась яркой).
+// Оттенки картона — лёгкие множители, чтобы рисунки оставались яркими.
 const BOX_TINTS: readonly RGB[] = [
   [1.04, 1.00, 0.94],
   [0.95, 0.91, 0.86],
@@ -61,16 +61,14 @@ function addAtlasWallFace(
   const yMid1 = p1.y + (yTop1 - p1.y) * 0.35;
   const vMid = v0 + (v1 - v0) * 0.35;
 
-  const botAO = 0.74;
-  const midAO = 0.97;
-  const topAO = 1.0;
-
-  const b0 = mb.vertexRGB(p0, n, u0, v0, tint[0] * botAO, tint[1] * botAO, tint[2] * botAO);
-  const b1 = mb.vertexRGB(p1, n, u1, v0, tint[0] * botAO, tint[1] * botAO, tint[2] * botAO);
-  const m1 = mb.vertexRGB(v3(p1.x, yMid1, p1.z), n, u1, vMid, tint[0] * midAO, tint[1] * midAO, tint[2] * midAO);
-  const m0 = mb.vertexRGB(v3(p0.x, yMid0, p0.z), n, u0, vMid, tint[0] * midAO, tint[1] * midAO, tint[2] * midAO);
-  const t1 = mb.vertexRGB(v3(p1.x, yTop1, p1.z), n, u1, v1, tint[0] * topAO, tint[1] * topAO, tint[2] * topAO);
-  const t0 = mb.vertexRGB(v3(p0.x, yTop0, p0.z), n, u0, v1, tint[0] * topAO, tint[1] * topAO, tint[2] * topAO);
+  const bottom = shade(tint, 0.74);
+  const middle = shade(tint, 0.97);
+  const b0 = mb.vertex(p0, n, u0, v0, bottom);
+  const b1 = mb.vertex(p1, n, u1, v0, bottom);
+  const m1 = mb.vertex(v3(p1.x, yMid1, p1.z), n, u1, vMid, middle);
+  const m0 = mb.vertex(v3(p0.x, yMid0, p0.z), n, u0, vMid, middle);
+  const t1 = mb.vertex(v3(p1.x, yTop1, p1.z), n, u1, v1, tint);
+  const t0 = mb.vertex(v3(p0.x, yTop0, p0.z), n, u0, v1, tint);
 
   mb.quad(b0, b1, m1, m0);
   mb.quad(m0, m1, t1, t0);
@@ -90,10 +88,10 @@ function addCardboardTop(
   tint: RGB,
 ): void {
   const n = v3(0, 1, 0);
-  const a = mb.vertexRGB(v3(x0, ySW, z1), n, 0, 0, tint[0], tint[1], tint[2]);
-  const b = mb.vertexRGB(v3(x1, ySE, z1), n, 1, 0, tint[0], tint[1], tint[2]);
-  const c = mb.vertexRGB(v3(x1, yNE, z0), n, 1, 1, tint[0], tint[1], tint[2]);
-  const d = mb.vertexRGB(v3(x0, yNW, z0), n, 0, 1, tint[0], tint[1], tint[2]);
+  const a = mb.vertex(v3(x0, ySW, z1), n, 0, 0, tint);
+  const b = mb.vertex(v3(x1, ySE, z1), n, 1, 0, tint);
+  const c = mb.vertex(v3(x1, yNE, z0), n, 1, 1, tint);
+  const d = mb.vertex(v3(x0, yNW, z0), n, 0, 1, tint);
   mb.quad(a, b, c, d);
 }
 
@@ -108,7 +106,7 @@ export function buildCardboardWalls(maze: Maze): CardboardGeometry {
 
   for (let row = 0; row < maze.height; row++) {
     for (let col = 0; col < maze.width; col++) {
-      if (!maze.isHedge(col, row)) continue;
+      if (!maze.isWall(col, row)) continue;
       const x0 = col * T;
       const z0 = row * T;
       const x1 = x0 + T;
@@ -128,14 +126,14 @@ export function buildCardboardWalls(maze: Maze): CardboardGeometry {
         addAtlasWallFace(walls, p0, p1, yt0, yt1, variant, tint);
       };
 
-      if (!maze.isHedge(col, row - 1)) addSide(0, v3(x1, 0, z0), v3(x0, 0, z0), yNE, yNW); // север
-      if (!maze.isHedge(col, row + 1)) addSide(1, v3(x0, 0, z1), v3(x1, 0, z1), ySW, ySE); // юг
-      if (!maze.isHedge(col + 1, row)) addSide(2, v3(x1, 0, z1), v3(x1, 0, z0), ySE, yNE); // восток
-      if (!maze.isHedge(col - 1, row)) addSide(3, v3(x0, 0, z0), v3(x0, 0, z1), yNW, ySW); // запад
+      if (!maze.isWall(col, row - 1)) addSide(0, v3(x1, 0, z0), v3(x0, 0, z0), yNE, yNW); // север
+      if (!maze.isWall(col, row + 1)) addSide(1, v3(x0, 0, z1), v3(x1, 0, z1), ySW, ySE); // юг
+      if (!maze.isWall(col + 1, row)) addSide(2, v3(x1, 0, z1), v3(x1, 0, z0), ySE, yNE); // восток
+      if (!maze.isWall(col - 1, row)) addSide(3, v3(x0, 0, z0), v3(x0, 0, z1), yNW, ySW); // запад
     }
   }
 
-  // Картонные перемычки «шлюза» над выходами (из обычного гофрокартона со скотчем).
+  // Перемычки шлюза над выходами.
   for (const e of maze.exits) {
     const x0 = e.col * T;
     const z0 = e.row * T;
@@ -145,16 +143,13 @@ export function buildCardboardWalls(maze: Maze): CardboardGeometry {
     const y1 = WH + 0.14;
     const up = v3(0, y1 - y0, 0);
     const tint: RGB = [1.02, 0.96, 0.88];
-    tops.rectRGB(v3(x1, y0, z0), v3(x0 - x1, 0, 0), up, T, tint);
-    tops.rectRGB(v3(x0, y0, z1), v3(x1 - x0, 0, 0), up, T, tint);
-    tops.rectRGB(v3(x1, y0, z1), v3(0, 0, z0 - z1), up, T, tint);
-    tops.rectRGB(v3(x0, y0, z0), v3(0, 0, z1 - z0), up, T, tint);
-    tops.rectRGB(v3(x0, y1, z1), v3(x1 - x0, 0, 0), v3(0, 0, z0 - z1), T, tint);
-    tops.rectRGB(v3(x0, y0, z0), v3(x1 - x0, 0, 0), v3(0, 0, z1 - z0), T, [0.78, 0.74, 0.68]);
+    tops.rect(v3(x1, y0, z0), v3(x0 - x1, 0, 0), up, T, tint);
+    tops.rect(v3(x0, y0, z1), v3(x1 - x0, 0, 0), up, T, tint);
+    tops.rect(v3(x1, y0, z1), v3(0, 0, z0 - z1), up, T, tint);
+    tops.rect(v3(x0, y0, z0), v3(0, 0, z1 - z0), up, T, tint);
+    tops.rect(v3(x0, y1, z1), v3(x1 - x0, 0, 0), v3(0, 0, z0 - z1), T, tint);
+    tops.rect(v3(x0, y0, z0), v3(x1 - x0, 0, 0), v3(0, 0, z1 - z0), T, [0.78, 0.74, 0.68]);
   }
 
-  return {
-    walls: walls.build(),
-    tops: tops.build(),
-  };
+  return { walls: walls.build(), tops: tops.build() };
 }

@@ -1,23 +1,16 @@
-// Подсказки: листки с примерами на развилках и схемы полян. Стрелка, ведущая кратчайшим
-// путём к выходу, подписана правильным ответом, остальные — неправильными.
+// Карточки-подсказки на развилках и в ангарах (открытых площадках). Стрелка, ведущая
+// кратчайшим путём к выходу, подписана правильным ответом, остальные — неправильными.
 
 import {
-  DIRECTIONS, EAST, EXIT, Maze, NORTH, SOUTH, WEST, addCells, cell, cellKey, negCell, sameCell, subCells, type Cell,
+  DIRECTIONS, EAST, EXIT, Maze, NORTH, SOUTH, WEST, addCells, cell, cellKey, sameCell, subCells, type Cell,
 } from './maze.ts';
 import { distanceToExit } from './pathfinding.ts';
 
-/** Задача на листке: текст вопроса, правильный ответ и неправильные варианты. */
+/** Пример: выражение без знака равенства («7 × 8»), правильный ответ и неправильные варианты. */
 export interface MathTask {
-  question: string;
+  expr: string;
   answer: number;
   wrong: number[];
-}
-
-/** Источник задач. Сейчас — таблица умножения; другие виды подключаются через реестр. */
-export interface TaskGenerator {
-  readonly id: string;
-  readonly label: string;
-  make(rand: () => number, wrongCount: number): MathTask;
 }
 
 const shuffle = <T>(items: T[], rand: () => number): T[] => {
@@ -28,82 +21,79 @@ const shuffle = <T>(items: T[], rand: () => number): T[] => {
   return items;
 };
 
-export const multiplicationTasks: TaskGenerator = {
-  id: 'multiplication',
-  label: 'Таблица умножения',
-  make(rand, wrongCount) {
-    const a = 2 + Math.floor(rand() * 8);
-    const b = 2 + Math.floor(rand() * 8);
-    const answer = a * b;
-    // Правдоподобные ошибки: соседние строки/столбцы таблицы, промах на единицу, сумма вместо произведения.
-    const candidates = [
-      (a + 1) * b, (a - 1) * b, a * (b + 1), a * (b - 1),
-      answer + 1, answer - 1, answer + 2, answer - 2, answer + 10, answer - 10, a + b,
-    ];
-    const wrong = shuffle([...new Set(candidates.filter((v) => v > 0 && v !== answer))], rand);
-    for (let extra = 3; wrong.length < wrongCount; extra++) {
-      if (!wrong.includes(answer + extra)) wrong.push(answer + extra);
-    }
-    return { question: `${a} × ${b} = ?`, answer, wrong: wrong.slice(0, wrongCount) };
-  },
-};
-
-/** Реестр доступных генераторов задач для листков-подсказок. */
-export const TASK_GENERATORS: ReadonlyMap<string, TaskGenerator> = new Map([
-  [multiplicationTasks.id, multiplicationTasks],
-]);
-
-export function getTaskGenerator(id?: string): TaskGenerator {
-  return (id ? TASK_GENERATORS.get(id) : undefined) ?? multiplicationTasks;
+/** Пример из таблицы умножения и wrongCount правдоподобных неправильных ответов. */
+export function makeTask(rand: () => number, wrongCount: number): MathTask {
+  const a = 2 + Math.floor(rand() * 8);
+  const b = 2 + Math.floor(rand() * 8);
+  const answer = a * b;
+  // Соседние строки и столбцы таблицы, промах на единицу, сумма вместо произведения.
+  const candidates = [
+    (a + 1) * b, (a - 1) * b, a * (b + 1), a * (b - 1),
+    answer + 1, answer - 1, answer + 2, answer - 2, answer + 10, answer - 10, a + b,
+  ];
+  const wrong = shuffle([...new Set(candidates.filter((v) => v > 0 && v !== answer))], rand);
+  for (let extra = 3; wrong.length < wrongCount; extra++) {
+    if (!wrong.includes(answer + extra)) wrong.push(answer + extra);
+  }
+  return { expr: `${a} × ${b}`, answer, wrong: wrong.slice(0, wrongCount) };
 }
 
-/** Стрелка на листке: направление коридора (в координатах схемы) и подпись. */
-export interface HintArrow {
+/** Проход: из клетки from в сторону direction. */
+interface Way {
+  from: Cell;
   direction: Cell;
+}
+
+/** Стрелка на карточке: проход и подпись-ответ. */
+export interface HintArrow extends Way {
   label: number;
   correct: boolean;
 }
 
 /**
- * Листок на развилке. facing — куда смотрит читающий: в сторону изгороди, где листок висит.
- * На перекрёстке на 4 стороны стены нет — листок на столбике (onPost), читается лицом на север.
+ * Карточка на развилке. facing — куда смотрит читающий: на стену, где карточка висит.
+ * На перекрёстке на 4 стороны стены нет — карточка на стойке (onStand), читается лицом на север.
  */
 export interface JunctionHint {
   cell: Cell;
   facing: Cell;
-  onPost: boolean;
+  onStand: boolean;
   task: MathTask;
   arrows: HintArrow[];
 }
 
-/** Выход с поляны: клетка поляны from, направление в коридор и подпись стрелки. */
-export interface PlazaExit {
-  from: Cell;
-  direction: Cell;
-  label: number;
-  correct: boolean;
-}
-
-/** Листок-схема поляны на столбике в клетке post; here — где стоит читающий («вы здесь»). */
+/** Карточка-план ангара на стойке в клетке stand; here — где стоит читающий («вы здесь»). */
 export interface PlazaHint {
-  post: Cell;
+  stand: Cell;
   here: Cell;
   facing: Cell;
   area: Cell[];
   task: MathTask;
-  exits: PlazaExit[];
+  arrows: HintArrow[];
 }
 
-const distOf = (dist: Map<string, number>, c: Cell) => dist.get(cellKey(c)) ?? Number.POSITIVE_INFINITY;
+/** Проход, ближайший к выходу, получает правильный ответ, остальные — неправильные. */
+function labelWays(ways: Way[], dist: (c: Cell) => number, rand: () => number): { task: MathTask; arrows: HintArrow[] } {
+  const ahead = (w: Way) => dist(addCells(w.from, w.direction));
+  const best = ways.reduce((a, b) => (ahead(b) < ahead(a) ? b : a));
+  const task = makeTask(rand, ways.length - 1);
+  let w = 0;
+  const arrows = ways.map((way) => (way === best
+    ? { ...way, label: task.answer, correct: true }
+    : { ...way, label: task.wrong[w++], correct: false }));
+  return { task, arrows };
+}
 
-/** Развилки (3+ прохода) и старт (2+ прохода) — только в узких коридорах (по диагоналям изгородь). */
+const openDirections = (maze: Maze, c: Cell): Cell[] => DIRECTIONS.filter((d) => maze.isWalkableCell(addCells(c, d)));
+
+/** Развилки (3+ прохода) и старт (2+ прохода) — только в узких коридорах (по диагоналям стены). */
 export function findJunctions(maze: Maze): Cell[] {
   const result: Cell[] = [];
   for (let r = 0; r < maze.height; r++) {
     for (let c = 0; c < maze.width; c++) {
       const here = cell(c, r);
       if (!maze.isWalkable(c, r) || maze.tile(c, r) === EXIT) continue;
-      const open = DIRECTIONS.filter((d) => maze.isWalkableCell(addCells(here, d))).length;
+      const open = openDirections(maze, here).length;
       const needsChoice = open >= 3 || (sameCell(here, maze.start) && open >= 2);
       if (!needsChoice) continue;
       const narrow = [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([dc, dr]) => !maze.isWalkable(c + dc, r + dr));
@@ -113,25 +103,31 @@ export function findJunctions(maze: Maze): Cell[] {
   return result;
 }
 
-/** Изгородь для листка: лучше та, напротив которой открытый коридор. undefined — изгороди рядом нет. */
+/** Стена для карточки: лучше та, напротив которой открытый коридор. undefined — стен рядом нет. */
 export function chooseWall(maze: Maze, c: Cell): Cell | undefined {
   const walls = DIRECTIONS.filter((d) => !maze.isWalkableCell(addCells(c, d)));
   return walls.find((w) => maze.isWalkableCell(subCells(c, w))) ?? walls[0];
 }
 
-export function createJunctionHints(maze: Maze, tasks: TaskGenerator, rand: () => number): JunctionHint[] {
+/** Ключ грани стены: клетка, откуда на неё смотрят, и направление взгляда. */
+export const wallKey = (c: Cell, facing: Cell): string => `${cellKey(c)}:${cellKey(facing)}`;
+
+/** Грани стен, занятые карточками развилок. */
+export function hintWalls(maze: Maze): Set<string> {
+  const keys = new Set<string>();
+  for (const j of findJunctions(maze)) {
+    const wall = chooseWall(maze, j);
+    if (wall) keys.add(wallKey(j, wall));
+  }
+  return keys;
+}
+
+export function createJunctionHints(maze: Maze, rand: () => number): JunctionHint[] {
   const dist = distanceToExit(maze);
   return findJunctions(maze).map((c) => {
-    const dirs = DIRECTIONS.filter((d) => maze.isWalkableCell(addCells(c, d)));
-    // Самый короткий путь к выходу; при равенстве — первое по порядку направление.
-    const best = dirs.reduce((a, b) => (distOf(dist, addCells(c, b)) < distOf(dist, addCells(c, a)) ? b : a));
-    const task = tasks.make(rand, dirs.length - 1);
-    let w = 0;
-    const arrows = dirs.map((d) => (d === best
-      ? { direction: d, label: task.answer, correct: true }
-      : { direction: d, label: task.wrong[w++], correct: false }));
+    const ways = openDirections(maze, c).map((direction) => ({ from: c, direction }));
     const wall = chooseWall(maze, c);
-    return { cell: c, facing: wall ?? NORTH, onPost: wall === undefined, task, arrows };
+    return { cell: c, facing: wall ?? NORTH, onStand: wall === undefined, ...labelWays(ways, dist, rand) };
   });
 }
 
@@ -150,7 +146,7 @@ export function startFacing(maze: Maze): Cell {
   return facing;
 }
 
-/** Поляны — связные площадки из клеток, входящих хотя бы в один открытый квадрат 2x2. */
+/** Ангары — связные площадки из клеток, входящих хотя бы в один открытый квадрат 2x2. */
 export function findPlazas(maze: Maze): Cell[][] {
   const open = new Map<string, Cell>();
   for (let r = 0; r + 1 < maze.height; r++) {
@@ -181,64 +177,47 @@ export function findPlazas(maze: Maze): Cell[][] {
   return plazas;
 }
 
-export function createPlazaHints(maze: Maze, tasks: TaskGenerator, rand: () => number): PlazaHint[] {
-  const dist = distanceToExit(maze);
-  const hints: PlazaHint[] = [];
+/** Ангар, где есть из чего выбирать: проходы наружу и место стойки с карточкой. */
+export interface PlazaStand {
+  area: Cell[];
+  ways: Way[];
+  stand: Cell;
+  here: Cell;
+  facing: Cell;
+}
+
+export function findPlazaStands(maze: Maze): PlazaStand[] {
+  const result: PlazaStand[] = [];
   for (const area of findPlazas(maze)) {
     const inArea = new Set(area.map(cellKey));
-    const exits: { from: Cell; dir: Cell }[] = [];
-    for (const p of area) {
-      for (const d of DIRECTIONS) {
-        const n = addCells(p, d);
-        if (maze.isWalkableCell(n) && !inArea.has(cellKey(n))) exits.push({ from: p, dir: d });
-      }
-    }
-    if (exits.length < 2) continue;   // выбирать не из чего
+    const ways = area.flatMap((from) => DIRECTIONS
+      .filter((d) => maze.isWalkableCell(addCells(from, d)) && !inArea.has(cellKey(addCells(from, d))))
+      .map((direction) => ({ from, direction })));
+    if (ways.length < 2) continue;
 
-    let here: Cell;
-    let post: Cell;
-    let facing: Cell;
     if (inArea.has(cellKey(maze.start))) {
-      // Старт на поляне: столбик — прямо перед игроком, чтобы листок был виден сразу.
-      facing = startFacing(maze);
-      here = maze.start;
-      const ahead = addCells(here, facing);
-      post = inArea.has(cellKey(ahead)) ? ahead : here;
+      // Старт в ангаре: стойка прямо перед игроком, чтобы карточка была видна сразу.
+      const facing = startFacing(maze);
+      const ahead = addCells(maze.start, facing);
+      result.push({ area, ways, here: maze.start, stand: inArea.has(cellKey(ahead)) ? ahead : maze.start, facing });
     } else {
       const cx = area.reduce((s, c) => s + c.col, 0) / area.length;
       const cy = area.reduce((s, c) => s + c.row, 0) / area.length;
       const d2 = (c: Cell) => (c.col - cx) ** 2 + (c.row - cy) ** 2;
-      post = here = area.reduce((a, b) => (d2(b) < d2(a) ? b : a));
-      facing = NORTH;
+      const center = area.reduce((a, b) => (d2(b) < d2(a) ? b : a));
+      result.push({ area, ways, here: center, stand: center, facing: NORTH });
     }
-    const best = exits.reduce((a, b) =>
-      (distOf(dist, addCells(b.from, b.dir)) < distOf(dist, addCells(a.from, a.dir)) ? b : a));
-    const task = tasks.make(rand, exits.length - 1);
-    let w = 0;
-    hints.push({
-      post, here, facing, area, task,
-      exits: exits.map((e) => (e === best
-        ? { from: e.from, direction: e.dir, label: task.answer, correct: true }
-        : { from: e.from, direction: e.dir, label: task.wrong[w++], correct: false })),
-    });
   }
-  return hints;
+  return result;
 }
 
-/** Направление по схеме → направление на листке для читающего, смотрящего на facing: x — вправо, y — вниз (назад). */
+export function createPlazaHints(maze: Maze, rand: () => number): PlazaHint[] {
+  const dist = distanceToExit(maze);
+  return findPlazaStands(maze).map(({ ways, ...place }) => ({ ...place, ...labelWays(ways, dist, rand) }));
+}
+
+/** Направление по схеме → направление на карточке для читающего, смотрящего на facing: x — вправо, y — вниз (назад). */
 export function toScreen(facing: Cell, d: Cell): { x: number; y: number } {
   const right = cell(-facing.row, facing.col);
   return { x: d.col * right.col + d.row * right.row, y: -(d.col * facing.col + d.row * facing.row) };
 }
-
-export type Relative = 'left' | 'right' | 'back' | 'ahead';
-
-/** Куда указывает направление dir для того, кто смотрит в сторону facing. */
-export function toRelative(facing: Cell, dir: Cell): Relative {
-  if (sameCell(dir, facing)) return 'ahead';
-  if (sameCell(dir, negCell(facing))) return 'back';
-  // В координатах схемы (x — вправо/восток, y — вниз/юг): налево от «смотрю на север» — запад.
-  return sameCell(dir, cell(facing.row, -facing.col)) ? 'left' : 'right';
-}
-
-export { distanceToExit } from './pathfinding.ts';

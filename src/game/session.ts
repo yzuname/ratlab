@@ -2,19 +2,18 @@
 
 import type * as THREE from 'three';
 
-import { backspaceLock, submitLock, typeLockDigit, type CodeLockDoor } from '../core/codeLock.ts';
-import { hashString, seededRandom } from '../core/generator.ts';
-import type { TaskGenerator } from '../core/hints.ts';
+import { backspaceLock, hudDoorNear, lockedDoorNear, submitLock, typeLockDigit, unlockLock } from '../core/doors.ts';
 import type { Maze } from '../core/maze.ts';
 import { shortestPathLength } from '../core/pathfinding.ts';
-import type { PortalDoorState } from '../core/portalDoors.ts';
+import { hashString, seededRandom } from '../core/random.ts';
+import { enteredTube, type Door, type TubeDoor } from '../core/tubes.ts';
 import { AutoPilot } from './autopilot.ts';
 import { TILE, TILE_METERS } from './config.ts';
-import type { Footsteps } from './footsteps.ts';
 import type { Input } from './input.ts';
-import { Player, readControls, type Controls } from './player.ts';
+import { Player, readControls } from './player.ts';
+import type { Sounds } from './sounds.ts';
 import { facingToYaw, tileCenter } from './world/coords.ts';
-import type { TubeRideTrack } from './world/portalDoor.ts';
+import type { TubeRideTrack } from './world/tubeRide.ts';
 import { LabWorld, type SharedResources } from './world/world.ts';
 
 export interface SessionOptions {
@@ -23,7 +22,6 @@ export interface SessionOptions {
   speed?: number;
   seed?: number;
   deterministic?: boolean;
-  tasks?: TaskGenerator;
 }
 
 export class GameSession {
@@ -33,12 +31,12 @@ export class GameSession {
   readonly autopilot: AutoPilot | undefined;
   readonly speed: number;
   elapsed = 0;
-  private readonly footsteps: Footsteps | undefined;
-  private tubeRide: { door: PortalDoorState; track: TubeRideTrack; elapsed: number } | undefined;
+  private readonly sounds: Sounds | undefined;
+  private ride: { door: TubeDoor; track: TubeRideTrack; elapsed: number } | undefined;
 
-  constructor(maze: Maze, res: SharedResources, footsteps?: Footsteps, options: SessionOptions = {}) {
+  constructor(maze: Maze, res: SharedResources, sounds?: Sounds, options: SessionOptions = {}) {
     this.maze = maze;
-    this.footsteps = footsteps;
+    this.sounds = sounds;
     this.speed = Math.max(1, options.speed ?? 1);
     const rand = options.seed !== undefined
       ? seededRandom(options.seed)
@@ -46,8 +44,8 @@ export class GameSession {
         ? seededRandom(hashString(maze.source ?? maze.name))
         : Math.random;
 
-    this.world = new LabWorld(maze, res, { tasks: options.tasks, rand });
-    this.player = new Player(this.world, footsteps);
+    this.world = new LabWorld(maze, res, rand);
+    this.player = new Player(this.world, sounds);
 
     const at = options.at;
     if (at && at.length >= 2 && Number.isFinite(at[0]) && Number.isFinite(at[1])) {
@@ -61,135 +59,83 @@ export class GameSession {
     this.autopilot = options.autowalk ? new AutoPilot(maze) : undefined;
   }
 
-  /** Идёт ли сейчас поездка крысы внутри пластиковой трубы. */
   get isRidingTube(): boolean {
-    return this.tubeRide !== undefined;
+    return this.ride !== undefined;
   }
 
-  /** Запертая дверь (выхода или трубы) рядом с игроком, когда активен ввод ответа. */
-  get activeDoor(): CodeLockDoor | undefined {
-    if (this.tubeRide) return undefined;
-    return this.world.doors.activeDoorNear(this.player.x, this.player.z)
-      ?? this.world.portals.activeDoorNear(this.player.x, this.player.z);
+  /** Дверь для панели на экране: запертая рядом или только что открытая. */
+  get hudDoor(): Door | undefined {
+    return this.ride ? undefined : hudDoorNear(this.world.doors, this.player.x, this.player.z);
   }
 
-  /** Дверь для отображения на HUD (запертая рядом или только что открывшаяся). */
-  get hudDoor(): CodeLockDoor | undefined {
-    if (this.tubeRide) return undefined;
-    return this.world.doors.hudDoorNear(this.player.x, this.player.z)
-      ?? this.world.portals.hudDoorNear(this.player.x, this.player.z);
-  }
-
-  /** Обработка ввода цифр/Backspace/Enter для ближайшей запертой двери (выхода или портала). */
+  /** Цифры, Backspace и Enter для ближайшей запертой двери. true — клавиша обработана. */
   handleDoorKey(e: KeyboardEvent): boolean {
-    const door = this.activeDoor;
+    const door = this.ride ? undefined : lockedDoorNear(this.world.doors, this.player.x, this.player.z);
     if (!door || e.ctrlKey || e.metaKey || e.altKey) return false;
 
-    if (e.code === 'Backspace') {
-      e.preventDefault();
-      if (backspaceLock(door)) {
-        this.footsteps?.playKeyClick();
-        this.world.syncDoors();
-      }
-      return true;
-    }
-
-    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-      e.preventDefault();
-      if (e.repeat) return true;
-      const res = submitLock(door);
-      if (res === 'unlocked') {
-        this.footsteps?.playDoorOpen();
-        this.world.syncDoors();
-      } else if (res === 'wrong') {
-        this.footsteps?.playWrong();
-        this.world.syncDoors();
-      }
-      return true;
-    }
-
+    const erase = e.code === 'Backspace';
+    const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
     const digit = extractDigit(e);
-    if (digit !== undefined) {
-      e.preventDefault();
-      if (e.repeat) return true;
-      const res = typeLockDigit(door, digit);
-      if (res === 'unlocked') {
-        this.footsteps?.playDoorOpen();
-        this.world.syncDoors();
-      } else if (res === 'typed') {
-        this.footsteps?.playKeyClick();
-        this.world.syncDoors();
-      }
-      return true;
-    }
+    if (!erase && !enter && digit === undefined) return false;
+    e.preventDefault();
+    if (e.repeat && !erase) return true;
 
-    return false;
+    const result = erase ? backspaceLock(door) : enter ? submitLock(door) : typeLockDigit(door, digit!);
+    if (result === 'unlocked') this.sounds?.playDoorOpen();
+    else if (result === 'wrong') this.sounds?.playWrong();
+    else if (result === 'typed') this.sounds?.playKeyClick();
+    return true;
   }
 
-  /** Один кадр симуляции. Возвращает true, если крыса вышла через шлюз лабиринта (победа). */
+  /** Один кадр симуляции. Возвращает true, если крыса вышла через шлюз (победа). */
   step(dt: number, input: Input): boolean {
     const mouse = input.takeMouseDelta();
 
-    // Во время поездки внутри пластиковой трубы камера плавно летит вдоль неё к выходу
-    if (this.tubeRide) {
+    if (this.ride) {
       this.elapsed += dt;
       this.world.updateDoors(dt);
-      this.tubeRide.elapsed += dt;
-      if (this.tubeRide.elapsed >= this.tubeRide.track.duration) {
-        const dest = tileCenter(this.tubeRide.door.targetCell);
-        this.player.teleportTo(dest.x, dest.z, facingToYaw(this.tubeRide.door.targetFacing));
-        this.world.setActiveTubeRide(undefined);
-        this.tubeRide = undefined;
-        this.world.updateFocus(this.player.x, this.player.z);
-      }
+      this.ride.elapsed += dt;
+      if (this.ride.elapsed >= this.ride.track.duration) this.finishRide(this.ride.door);
       return false;
     }
 
     this.player.look(mouse.x, mouse.y);
 
+    // Автопилот на большой скорости делает много фиксированных шагов за кадр.
     const substeps = this.autopilot ? this.speed : 1;
+    const stepDt = this.autopilot ? 1 / 60 : dt;
     let won = false;
-    for (let i = 0; i < substeps && !won; i++) {
-      const stepDt = this.autopilot ? 1 / 60 : dt;
+    for (let i = 0; i < substeps && !won && !this.ride; i++) {
       if (this.autopilot) {
-        const lockedExit = this.world.doors.activeDoorNear(this.player.x, this.player.z);
-        if (lockedExit) this.world.doors.unlock(lockedExit);
+        const lockedExit = lockedDoorNear(this.world.exitDoors, this.player.x, this.player.z);
+        if (lockedExit) unlockLock(lockedExit);
       }
       this.world.updateDoors(stepDt);
-      const controls: Controls = this.autopilot ? this.autopilot.steer(this.player) : readControls(input);
-      this.player.update(stepDt, controls);
-      if (!this.autopilot) {
-        const portal = this.world.portals.checkTeleport(this.player.x, this.player.z);
-        if (portal) {
-          const track = this.world.rideTrackFor(portal);
-          if (track) {
-            this.tubeRide = { door: portal, track, elapsed: 0 };
-            this.world.setActiveTubeRide(portal);
-            this.footsteps?.playTubeRide(track.duration);
-            break;
-          }
-          const dest = tileCenter(portal.targetCell);
-          this.player.teleportTo(dest.x, dest.z, facingToYaw(portal.targetFacing));
-        }
-      }
+      this.player.update(stepDt, this.autopilot ? this.autopilot.steer(this.player) : readControls(input));
       this.elapsed += stepDt;
-      if (!this.maze.inBounds(this.player.tile.col, this.player.tile.row)) won = true;
+      won = !this.maze.inBounds(this.player.tile.col, this.player.tile.row);
+
+      const tube = this.autopilot ? undefined : enteredTube(this.world.tubeDoors, this.player.x, this.player.z);
+      if (tube) {
+        const track = this.world.startTubeRide(tube);
+        this.ride = { door: tube, track, elapsed: 0 };
+        this.sounds?.playTubeRide(track.duration);
+      }
     }
     this.world.updateFocus(this.player.x, this.player.z);
     return won;
   }
 
   applyTo(camera: THREE.PerspectiveCamera): void {
-    if (this.tubeRide) {
-      const u = this.tubeRide.elapsed / this.tubeRide.track.duration;
-      const pos = this.tubeRide.track.applyToCamera(camera, u);
-      this.world.updateFocus(pos.x, pos.z);
+    if (!this.ride) {
+      this.player.applyTo(camera);
       return;
     }
-    this.player.applyTo(camera);
+    const pos = this.ride.track.applyToCamera(camera, this.ride.elapsed / this.ride.track.duration);
+    this.world.updateFocus(pos.x, pos.z);
   }
 
-  /** Пройденное расстояние в реальных метрах настольного лабиринта (1 клетка = 20 см). */
+  /** Пройденное расстояние в реальных метрах настольного лабиринта. */
   walkedDistanceMeters(): number {
     return (this.player.distance / TILE) * TILE_METERS;
   }
@@ -201,9 +147,17 @@ export class GameSession {
   dispose(): void {
     this.world.dispose();
   }
+
+  private finishRide(door: TubeDoor): void {
+    const dest = tileCenter(door.targetCell);
+    this.player.teleportTo(dest.x, dest.z, facingToYaw(door.targetFacing));
+    this.world.endTubeRide();
+    this.ride = undefined;
+    this.world.updateFocus(this.player.x, this.player.z);
+  }
 }
 
-/** Извлечь цифру 0–9 с основного ряда или Numpad независимо от раскладки клавиатуры. */
+/** Цифра 0–9 с основного ряда или Numpad независимо от раскладки клавиатуры. */
 function extractDigit(e: KeyboardEvent): string | undefined {
   if (e.code.startsWith('Digit') && e.code.length === 6) return e.code[5];
   if (e.code.startsWith('Numpad') && e.code.length === 7 && e.code[6] >= '0' && e.code[6] <= '9') return e.code[6];

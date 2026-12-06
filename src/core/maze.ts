@@ -21,7 +21,7 @@ export const EAST = cell(1, 0);
 export const WEST = cell(-1, 0);
 export const DIRECTIONS: readonly Cell[] = [NORTH, SOUTH, EAST, WEST];
 
-export const HEDGE = '#';
+export const WALL = '#';
 export const PATH = ' ';
 export const START = 'S';
 export const EXIT = 'E';
@@ -64,16 +64,23 @@ export class Maze {
     return this.inBounds(col, row) ? this.grid[row][col] : '';
   }
 
-  /** За пределами схемы изгороди нет — там лужайка. */
-  isHedge(col: number, row: number): boolean {
-    return this.tile(col, row) === HEDGE;
+  /** За пределами схемы стен нет — там открытый стол. */
+  isWall(col: number, row: number): boolean {
+    return this.tile(col, row) === WALL;
   }
 
   isWalkable(col: number, row: number): boolean {
-    return this.inBounds(col, row) && this.grid[row][col] !== HEDGE;
+    return this.inBounds(col, row) && this.grid[row][col] !== WALL;
   }
 
   isWalkableCell(c: Cell): boolean {
     return this.isWalkable(c.col, c.row);
+  }
+
+  /** Направление от выхода (клетки в наружной стене) внутрь лабиринта. */
+  inward(exit: Cell): Cell {
+    if (exit.row === 0) return SOUTH;
+    if (exit.row === this.height - 1) return NORTH;
+    return exit.col === 0 ? EAST : WEST;
   }
 }

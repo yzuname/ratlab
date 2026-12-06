@@ -1,8 +1,8 @@
-// Генератор садовых лабиринтов в формате YZL v1. Node 24 запускает TypeScript напрямую:
+// Генератор лабиринтов в формате YZL v1. Node 24 запускает TypeScript напрямую:
 //
-//   npm run generate -- --cols 12 --rows 10 --seed 5 --loops 0.04 --name "Новый сад" --out mazes/04-novyi-sad.txt
+//   npm run generate -- --cols 12 --rows 10 --seed 5 --loops 0.04 --name "Отсек-04" --out mazes/04-otsek.txt
 //
-// Размер — в «клетках» дорожки: в файле схема займёт (2*cols+1) x (2*rows+1) символов.
+// Размер — в клетках коридора: в файле схема займёт (2*cols+1) x (2*rows+1) символов.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -19,7 +19,7 @@ const { values: a } = parseArgs({
     seed: { type: 'string' },
     loops: { type: 'string', default: '0' },
     plaza: { type: 'string', default: '0' },
-    name: { type: 'string', default: 'Безымянный сад' },
+    name: { type: 'string', default: 'Безымянный отсек' },
     difficulty: { type: 'string', default: '' },
     description: { type: 'string', default: '' },
     out: { type: 'string' },

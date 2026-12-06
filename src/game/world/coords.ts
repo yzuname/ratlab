@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 import { EAST, NORTH, SOUTH, sameCell, type Cell } from '../../core/maze.ts';
-import { DEG, LIGHT_AZIMUTH, LIGHT_ELEVATION, TILE as T } from '../config.ts';
+import { TILE as T } from '../config.ts';
 
 export function tileCenter(c: Cell): { x: number; z: number } {
   return { x: (c.col + 0.5) * T, z: (c.row + 0.5) * T };
@@ -35,16 +35,3 @@ export function facingToYaw(facing: Cell): number {
   if (sameCell(facing, SOUTH)) return 180;
   return 270;
 }
-
-/** Направление на источник света (азимут от севера по часовой, угол возвышения). */
-export function lightDirection(azimuthDeg: number, elevationDeg: number): THREE.Vector3 {
-  const az = azimuthDeg * DEG;
-  const el = elevationDeg * DEG;
-  return new THREE.Vector3(
-    Math.sin(az) * Math.cos(el),
-    Math.sin(el),
-    -Math.cos(az) * Math.cos(el),
-  ).normalize();
-}
-
-export const TO_LAB_LIGHT = lightDirection(LIGHT_AZIMUTH, LIGHT_ELEVATION);

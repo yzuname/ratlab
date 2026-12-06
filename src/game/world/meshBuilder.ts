@@ -7,6 +7,8 @@ export type V3 = THREE.Vector3;
 export type RGB = readonly [number, number, number];
 
 export const v3 = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+const WHITE: RGB = [1, 1, 1];
+export const shade = (rgb: RGB, k: number): RGB => [rgb[0] * k, rgb[1] * k, rgb[2] * k];
 
 export class MeshBuilder {
   private readonly pos: number[] = [];
@@ -17,15 +19,11 @@ export class MeshBuilder {
 
   get count(): number { return this.pos.length / 3; }
 
-  vertex(p: V3, n: V3, u: number, v: number, shade = 1): number {
-    return this.vertexRGB(p, n, u, v, shade, shade, shade);
-  }
-
-  vertexRGB(p: V3, n: V3, u: number, v: number, r: number, g: number, b: number): number {
+  vertex(p: V3, n: V3, u: number, v: number, rgb: RGB = WHITE): number {
     this.pos.push(p.x, p.y, p.z);
     this.nrm.push(n.x, n.y, n.z);
     this.uv.push(u, v);
-    this.col.push(r, g, b);
+    this.col.push(rgb[0], rgb[1], rgb[2]);
     return this.count - 1;
   }
 
@@ -35,19 +33,14 @@ export class MeshBuilder {
   }
 
   /** Прямоугольник по углу и двум сторонам; нормаль = u × v. UV — в единицах сцены / uvScale. */
-  rect(origin: V3, u: V3, v: V3, uvScale: number, shade = 1): void {
-    this.rectRGB(origin, u, v, uvScale, [shade, shade, shade]);
-  }
-
-  /** Прямоугольник с произвольным RGB-оттенком вершин. */
-  rectRGB(origin: V3, u: V3, v: V3, uvScale: number, rgb: RGB): void {
+  rect(origin: V3, u: V3, v: V3, uvScale: number, rgb: RGB = WHITE): void {
     const n = new THREE.Vector3().crossVectors(u, v).normalize();
     const lu = u.length() / uvScale;
     const lv = v.length() / uvScale;
-    const a = this.vertexRGB(origin, n, 0, 0, rgb[0], rgb[1], rgb[2]);
-    const b = this.vertexRGB(origin.clone().add(u), n, lu, 0, rgb[0], rgb[1], rgb[2]);
-    const c = this.vertexRGB(origin.clone().add(u).add(v), n, lu, lv, rgb[0], rgb[1], rgb[2]);
-    const d = this.vertexRGB(origin.clone().add(v), n, 0, lv, rgb[0], rgb[1], rgb[2]);
+    const a = this.vertex(origin, n, 0, 0, rgb);
+    const b = this.vertex(origin.clone().add(u), n, lu, 0, rgb);
+    const c = this.vertex(origin.clone().add(u).add(v), n, lu, lv, rgb);
+    const d = this.vertex(origin.clone().add(v), n, 0, lv, rgb);
     this.quad(a, b, c, d);
   }
 
@@ -64,42 +57,24 @@ export class MeshBuilder {
 }
 
 /** Горизонтальный прямоугольник, лицом вверх. */
-export function addGroundRect(
-  mb: MeshBuilder,
-  x0: number,
-  z0: number,
-  x1: number,
-  z1: number,
-  y: number,
-  uvScale: number,
-  rgb: RGB = [1, 1, 1],
-): void {
-  mb.rectRGB(v3(x0, y, z1), v3(x1 - x0, 0, 0), v3(0, 0, z0 - z1), uvScale, rgb);
+export function addGroundRect(mb: MeshBuilder, x0: number, z0: number, x1: number, z1: number, y: number, uvScale: number): void {
+  mb.rect(v3(x0, y, z1), v3(x1 - x0, 0, 0), v3(0, 0, z0 - z1), uvScale);
 }
 
 /** Параллелепипед по центру, осям (right × up = n) и полуразмерам. */
-export function addBox(
-  mb: MeshBuilder,
-  c: V3,
-  right: V3,
-  n: V3,
-  hw: number,
-  hh: number,
-  hd: number,
-  rgb: RGB = [1, 1, 1],
-): void {
+export function addBox(mb: MeshBuilder, c: V3, right: V3, n: V3, hw: number, hh: number, hd: number, rgb: RGB = WHITE): void {
   const up = v3(0, 1, 0);
   const at = (r: number, u: number, d: number) =>
     c.clone().addScaledVector(right, r).addScaledVector(up, u).addScaledVector(n, d);
   const R = right.clone().multiplyScalar(2 * hw);
   const U = up.clone().multiplyScalar(2 * hh);
   const D = n.clone().multiplyScalar(2 * hd);
-  mb.rectRGB(at(-hw, -hh, hd), R, U, 1, rgb);                    // перед
-  mb.rectRGB(at(hw, -hh, -hd), R.clone().negate(), U, 1, rgb);   // зад
-  mb.rectRGB(at(hw, -hh, hd), D.clone().negate(), U, 1, rgb);    // правый бок
-  mb.rectRGB(at(-hw, -hh, -hd), D, U, 1, rgb);                   // левый бок
-  mb.rectRGB(at(-hw, hh, hd), R, D.clone().negate(), 1, rgb);    // верх
-  mb.rectRGB(at(-hw, -hh, -hd), R, D, 1, rgb);                   // низ
+  mb.rect(at(-hw, -hh, hd), R, U, 1, rgb);                    // перед
+  mb.rect(at(hw, -hh, -hd), R.clone().negate(), U, 1, rgb);   // зад
+  mb.rect(at(hw, -hh, hd), D.clone().negate(), U, 1, rgb);    // правый бок
+  mb.rect(at(-hw, -hh, -hd), D, U, 1, rgb);                   // левый бок
+  mb.rect(at(-hw, hh, hd), R, D.clone().negate(), 1, rgb);    // верх
+  mb.rect(at(-hw, -hh, -hd), R, D, 1, rgb);                   // низ
 }
 
 /** У каждого четырёхугольника UV от (0,0) до (1,1) — для табличек с текстурой на всю площадь. */

@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="rat-svg" viewBox="0 0 236 226" aria-hidden="true">
+  <!-- Светящийся научно-фантастический зелёный портал позади крысы -->
+  <g class="rat-portal" transform="translate(118, 114)">
+    <ellipse cx="0" cy="0" rx="92" ry="96" fill="#23b848" stroke="#101a28" stroke-width="4.5"/>
+    <ellipse cx="0" cy="0" rx="76" ry="80" fill="#52ed68"/>
+    <ellipse cx="-4" cy="-3" rx="56" ry="60" fill="#a8ff70"/>
+    <path d="M -68 -14 Q -32 -66 28 -58 M 66 18 Q 28 68 -36 56 M -48 44 Q -62 0 -22 -42 M 46 -40 Q 64 4 22 48"
+      fill="none" stroke="#1b8f38" stroke-width="6" stroke-linecap="round" opacity="0.65"/>
+    <circle cx="-64" cy="-42" r="7" fill="#d7ff82"/>
+    <circle cx="68" cy="40" r="6" fill="#d7ff82"/>
+    <circle cx="64" cy="-50" r="5" fill="#7dff9b"/>
+  </g>
+
+  <ellipse cx="118" cy="212" rx="64" ry="9" fill="rgba(8, 16, 28, 0.48)"/>
+
+  <!-- Хвост с уверенным завитком -->
+  <path class="rat-tail" d="M 150 180 C 188 184, 212 162, 204 136 C 199 121, 185 123, 188 136"
+    fill="none" stroke="#151d2b" stroke-width="12" stroke-linecap="round"/>
+  <path class="rat-tail" d="M 150 180 C 188 184, 212 162, 204 136 C 199 121, 185 123, 188 136"
+    fill="none" stroke="#f299ae" stroke-width="6.5" stroke-linecap="round"/>
+
+  <!-- Лапки снизу -->
+  <ellipse cx="94" cy="204" rx="14" ry="7.5" fill="#f299ae" stroke="#151d2b" stroke-width="3.6"/>
+  <ellipse cx="140" cy="204" rx="14" ry="7.5" fill="#f299ae" stroke="#151d2b" stroke-width="3.6"/>
+
+  <!-- Тело: распахнутый белый лабораторный халат поверх бирюзовой футболки -->
+  <g class="rat-body">
+    <!-- Тёмные штаны и ремень внизу -->
+    <path d="M 90 176 L 146 176 L 144 202 L 92 202 Z" fill="#4f3e2c" stroke="#151d2b" stroke-width="3.5"/>
+    <rect x="90" y="170" width="56" height="9" fill="#25201c" stroke="#151d2b" stroke-width="3"/>
+    <rect x="111" y="169" width="14" height="11" rx="2" fill="#ffd23f" stroke="#151d2b" stroke-width="2.6"/>
+
+    <!-- Бирюзовая футболка Рика -->
+    <path d="M 91 122 L 145 122 L 147 172 L 89 172 Z" fill="#9de8ee" stroke="#151d2b" stroke-width="3.6"/>
+
+    <!-- Левая и правая полы распахнутого халата (динамично развеваются!) -->
+    <path d="M 88 119 L 70 128 L 56 196 L 94 202 L 96 125 Z"
+      fill="#ffffff" stroke="#151d2b" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M 148 119 L 166 128 L 180 196 L 142 202 L 140 125 Z"
+      fill="#ffffff" stroke="#151d2b" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Тени на халате -->
+    <path d="M 156 128 L 166 128 L 180 196 L 154 200 Z" fill="#dde7f2"/>
+    <!-- Поднятые дерзкие лацканы халата -->
+    <path d="M 92 118 L 76 135 L 92 142 L 98 124 Z" fill="#f0f5fa" stroke="#151d2b" stroke-width="3.2" stroke-linejoin="round"/>
+    <path d="M 144 118 L 160 135 L 144 142 L 138 124 Z" fill="#f0f5fa" stroke="#151d2b" stroke-width="3.2" stroke-linejoin="round"/>
+
+    <!-- Карман с торчащим маркер-стилусом и пробиркой -->
+    <g transform="translate(145, 152) rotate(4)">
+      <rect x="6" y="-12" width="6" height="15" rx="2" fill="#52ed68" stroke="#151d2b" stroke-width="2.2"/>
+      <rect x="0" y="0" width="20" height="17" rx="3" fill="#ffffff" stroke="#151d2b" stroke-width="2.8"/>
+    </g>
+
+    <!-- Левый рукав + научно-фантастический портал-бластер -->
+    <path d="M 78 128 Q 52 140 54 156 Q 64 162 78 152"
+      fill="#ffffff" stroke="#151d2b" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <g class="rat-gun" transform="translate(12, 114) rotate(-14)">
+      <!-- Светящийся зелёный плазменный купол -->
+      <path d="M 18 14 C 18 -2 38 -2 38 14 Z" fill="#5cff6a" stroke="#151d2b" stroke-width="3.2"/>
+      <circle cx="25" cy="7" r="3" fill="#e6ffbe"/>
+      <!-- Корпус бластера -->
+      <rect x="6" y="13" width="44" height="18" rx="5" fill="#dde7f0" stroke="#151d2b" stroke-width="3.4"/>
+      <rect x="1" y="16" width="8" height="12" rx="2" fill="#5cff6a" stroke="#151d2b" stroke-width="2.8"/>
+      <!-- Рукоятка -->
+      <path d="M 32 30 L 44 30 L 48 48 L 35 48 Z" fill="#60768f" stroke="#151d2b" stroke-width="3.2" stroke-linejoin="round"/>
+      <!-- Индикатор -->
+      <circle cx="38" cy="22" r="3.5" fill="#ff5454" stroke="#151d2b" stroke-width="1.8"/>
+      <rect x="14" y="19" width="16" height="6" rx="2" fill="#23374d"/>
+    </g>
+    <circle cx="56" cy="155" r="8.5" fill="#f299ae" stroke="#151d2b" stroke-width="3.2"/>
+
+    <!-- Правый рукав + трофейный кусок золотого сыра -->
+    <path d="M 158 128 Q 180 140 176 156 Q 166 162 154 152"
+      fill="#ffffff" stroke="#151d2b" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <g class="rat-cheese" transform="translate(168, 128) rotate(12)">
+      <polygon points="4,28 42,18 24,2" fill="#ffe678" stroke="#151d2b" stroke-width="3.2" stroke-linejoin="round"/>
+      <polygon points="4,28 42,18 42,35 4,44" fill="#ffc933" stroke="#151d2b" stroke-width="3.2" stroke-linejoin="round"/>
+      <circle cx="16" cy="34" r="4" fill="#d48c17"/>
+      <circle cx="29" cy="31" r="3.2" fill="#d48c17"/>
+      <circle cx="23" cy="18" r="2.6" fill="#e6a222"/>
+    </g>
+    <circle cx="172" cy="155" r="8.5" fill="#f299ae" stroke="#151d2b" stroke-width="3.2"/>
+  </g>
+
+  <!-- Голова безумного крыса-гения -->
+  <g class="rat-head">
+    <!-- Растрёпанная колючая голубая шевелюра (фирменный силуэт безумного учёного!) -->
+    <path class="rat-hair" d="
+      M 72 64
+      L 46 50 L 72 44
+      L 54 20 L 86 30
+      L 86 6 L 108 26
+      L 124 4 L 134 28
+      L 164 12 L 154 38
+      L 188 32 L 166 56
+      L 190 68 L 162 76
+      Z"
+      fill="#96d6f0" stroke="#151d2b" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Внутренние блики шевелюры -->
+    <path d="M 88 22 L 108 32 L 122 16 L 132 33 L 154 24" fill="none" stroke="#cbf0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Уши: левое — боевое с характерной зазубриной! -->
+    <path d="M 80 56 A 21 21 0 1 0 58 76 L 64 66 L 54 62 A 21 21 0 0 0 80 56 Z"
+      fill="#f4efe6" stroke="#151d2b" stroke-width="3.8" stroke-linejoin="round"/>
+    <circle cx="67" cy="60" r="11" fill="#f299ae"/>
+
+    <circle cx="169" cy="59" r="21" fill="#f4efe6" stroke="#151d2b" stroke-width="3.8"/>
+    <circle cx="167" cy="60" r="11.5" fill="#f299ae"/>
+
+    <!-- Чуть более угловатая и дерзкая мордочка -->
+    <path d="M 75 78 C 75 48, 161 48, 161 78 C 161 106, 142 124, 118 124 C 94 124, 75 106, 75 78 Z"
+      fill="#f4efe6" stroke="#151d2b" stroke-width="4" stroke-linejoin="round"/>
+
+    <!-- Устало-гениальные прищуренные глаза и мешки от бессонных ночей за чертежами -->
+    <path d="M 88 94 Q 100 99 111 94" fill="none" stroke="#b5aa9c" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 125 94 Q 136 99 148 94" fill="none" stroke="#b5aa9c" stroke-width="2.4" stroke-linecap="round"/>
+
+    <g class="rat-eyes">
+      <!-- Белки глаз -->
+      <circle cx="100" cy="80" r="12.5" fill="#ffffff" stroke="#151d2b" stroke-width="3.4"/>
+      <circle cx="136" cy="80" r="12.5" fill="#ffffff" stroke="#151d2b" stroke-width="3.4"/>
+      <!-- Безумно-гениальные звёздочки-зрачки -->
+      <path d="M 97 80 L 103 80 M 100 77 L 100 83 M 98 78 L 102 82 M 102 78 L 98 82"
+        stroke="#151d2b" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M 133 80 L 139 80 M 136 77 L 136 83 M 134 78 L 138 82 M 138 78 L 134 82"
+        stroke="#151d2b" stroke-width="2.4" stroke-linecap="round"/>
+      <!-- Верхние прищуренные веки -->
+      <path d="M 87 76 Q 100 73 113 77 L 112 67 L 88 67 Z" fill="#f4efe6"/>
+      <path d="M 123 77 Q 136 73 149 76 L 148 67 L 124 67 Z" fill="#f4efe6"/>
+      <path d="M 87 76 Q 100 74 113 77" fill="none" stroke="#151d2b" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M 123 77 Q 136 74 149 76" fill="none" stroke="#151d2b" stroke-width="3.2" stroke-linecap="round"/>
+    </g>
+
+    <!-- Фирменная голубая монобровь безумного учёного! -->
+    <path d="M 84 67 Q 104 60 118 66 Q 132 60 152 67"
+      fill="none" stroke="#151d2b" stroke-width="9.5" stroke-linecap="round"/>
+    <path d="M 85 67 Q 104 60 118 66 Q 132 60 151 67"
+      fill="none" stroke="#96d6f0" stroke-width="5" stroke-linecap="round"/>
+
+    <!-- Розовый нос -->
+    <ellipse cx="118" cy="96" rx="7.2" ry="5" fill="#f27d9b" stroke="#151d2b" stroke-width="2.8"/>
+    <ellipse cx="116" cy="94.5" rx="2.2" ry="1.2" fill="#ffd2df"/>
+
+    <!-- Дерзкая кривая ухмылка с клычком и каплей зелёного эликсира -->
+    <path d="M 103 108 Q 118 113 135 104" fill="none" stroke="#151d2b" stroke-width="3.2" stroke-linecap="round"/>
+    <polygon points="127,108 132,106 131,113" fill="#ffffff" stroke="#151d2b" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M 107 110 C 104 115 109 119 112 115 C 113 113 111 110 107 110 Z" fill="#6cff87" stroke="#151d2b" stroke-width="1.6"/>
+
+    <!-- Щетинистые подвижные усы -->
+    <g class="rat-whiskers-l">
+      <path d="M 89 96 Q 64 90 45 93" fill="none" stroke="#151d2b" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M 90 101 Q 64 102 44 109" fill="none" stroke="#151d2b" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M 92 106 Q 71 112 54 121" fill="none" stroke="#151d2b" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+    <g class="rat-whiskers-r">
+      <path d="M 147 96 Q 172 90 191 93" fill="none" stroke="#151d2b" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M 146 101 Q 172 102 192 109" fill="none" stroke="#151d2b" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M 144 106 Q 165 112 182 121" fill="none" stroke="#151d2b" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

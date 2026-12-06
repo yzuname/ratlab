@@ -3,8 +3,14 @@
 
 import * as THREE from 'three';
 
-import { SHADOW_MAP_SIZE, SHADOW_RADIUS } from '../config.ts';
-import { TO_LAB_LIGHT } from './coords.ts';
+import { DEG, LIGHT_AZIMUTH, LIGHT_ELEVATION, SHADOW_MAP_SIZE, SHADOW_RADIUS } from '../config.ts';
+
+/** Направление на источник света: азимут от севера по часовой и угол возвышения. */
+const TO_LIGHT = new THREE.Vector3(
+  Math.sin(LIGHT_AZIMUTH * DEG) * Math.cos(LIGHT_ELEVATION * DEG),
+  Math.sin(LIGHT_ELEVATION * DEG),
+  -Math.cos(LIGHT_AZIMUTH * DEG) * Math.cos(LIGHT_ELEVATION * DEG),
+);
 
 export class LabLighting {
   readonly group = new THREE.Group();
@@ -21,8 +27,8 @@ export class LabLighting {
     this.texelSize = (2 * radius) / mapSize;
     this.lightDist = Math.max(radius * 2.2, 60);
 
-    this.lightRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), TO_LAB_LIGHT).normalize();
-    this.lightUp = new THREE.Vector3().crossVectors(TO_LAB_LIGHT, this.lightRight);
+    this.lightRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), TO_LIGHT).normalize();
+    this.lightUp = new THREE.Vector3().crossVectors(TO_LIGHT, this.lightRight);
 
     // Верхний холодно-белый свет лаборатории + тёплое отражение от картона и столешницы.
     this.group.add(new THREE.HemisphereLight(0xf2f8ff, 0x9b866d, 1.55));
@@ -50,18 +56,14 @@ export class LabLighting {
     this.focus.set(x, 0, z);
     const rx = Math.round(this.focus.dot(this.lightRight) / this.texelSize) * this.texelSize;
     const ry = Math.round(this.focus.dot(this.lightUp) / this.texelSize) * this.texelSize;
-    const rz = this.focus.dot(TO_LAB_LIGHT);
+    const rz = this.focus.dot(TO_LIGHT);
 
     this.keyLight.target.position
       .set(0, 0, 0)
       .addScaledVector(this.lightRight, rx)
       .addScaledVector(this.lightUp, ry)
-      .addScaledVector(TO_LAB_LIGHT, rz);
-    this.keyLight.position.copy(this.keyLight.target.position).addScaledVector(TO_LAB_LIGHT, this.lightDist);
+      .addScaledVector(TO_LIGHT, rz);
+    this.keyLight.position.copy(this.keyLight.target.position).addScaledVector(TO_LIGHT, this.lightDist);
     this.keyLight.target.updateMatrixWorld();
-  }
-
-  dispose(): void {
-    this.keyLight.dispose();
   }
 }
