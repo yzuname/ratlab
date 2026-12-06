@@ -8,9 +8,7 @@
 Проведён рефакторинг ради простоты чтения: меньше кода и комментариев, рабочее не трогалось.
 TypeScript: 7795 → 5756 строк. `npm run typecheck`, `npm test` (41 тест) и `npm run build` проходят.
 
-**Ничего не закоммичено.** Последний коммит — `7e58ea3 Initial commit`. В индексе git лежат только переименования
-(`codeLock.ts` → `doors.ts`, `portalDoors.ts` → `tubes.ts`, `footsteps.ts` → `sounds.ts`) и удаление `core/exitDoor.ts`,
-остальное — в рабочем дереве.
+Рефакторинг лежит в ветке `refactor/simplify` (коммит `78bf10a`), она запушена в `origin`; в `main` пока не влит.
 
 ## Что сделано
 
@@ -73,7 +71,7 @@ msedge --headless=new --use-angle=swiftshader --enable-unsafe-swiftshader --wind
 
 ## Возможные следующие шаги
 
-- Закоммитить рефакторинг.
+- Влить ветку `refactor/simplify` в `main`.
 - `tsconfig.json`: включить `noUncheckedIndexedAccess` (сейчас `false`) — потребует правок индексаций.
 - `src/ui/styles.css` (643 строки) не разбирался — кандидат на отдельную чистку.
 - Сборка даёт один чанк 667 КБ (в основном Three.js); при желании — вынести Three.js в отдельный чанк.
