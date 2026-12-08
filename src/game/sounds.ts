@@ -53,12 +53,22 @@ export class Sounds {
     this.variants = [0, 1, 2, 3, 4].map((v) => synthesizePawStep(this.ctx, 2000 + v));
   }
 
+  /** true, если AudioContext приостановлен (suspended или interrupted в iOS Safari). */
+  get needsResume(): boolean {
+    const state = this.ctx.state as string;
+    return state !== 'running' && state !== 'closed';
+  }
+
   resume(): void {
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.needsResume) void this.ctx.resume().catch(() => {});
   }
 
   /** Шаг лапки; loud — на бегу. */
   playStep(loud: boolean): void {
+    if (this.ctx.state !== 'running') {
+      this.resume();
+      return;
+    }
     this.last = (this.last + 1 + Math.floor(Math.random() * (this.variants.length - 1))) % this.variants.length;
     const src = this.ctx.createBufferSource();
     src.buffer = this.variants[this.last];
@@ -71,16 +81,19 @@ export class Sounds {
 
   /** Короткий электронный пик при нажатии цифры на замке. */
   playKeyClick(): void {
+    if (this.ctx.state === 'closed') return;
     this.tone(this.now(), 'triangle', 760, 620, 0.11, 0.06);
   }
 
   /** Сигнал ошибки при неверном ответе. */
   playWrong(): void {
+    if (this.ctx.state === 'closed') return;
     this.tone(this.now(), 'sawtooth', 230, 160, 0.10, 0.24);
   }
 
   /** Двухнотный сигнал «доступ открыт» и пневматический шум раздвигающихся створок. */
   playDoorOpen(): void {
+    if (this.ctx.state === 'closed') return;
     const now = this.now();
     this.tone(now, 'sine', 523.25, 523.25, 0.14, 0.26, 0.015);
     this.tone(now + 0.11, 'sine', 783.99, 783.99, 0.14, 0.26, 0.015);
@@ -95,6 +108,7 @@ export class Sounds {
 
   /** Пролёт по трубе: полый свист, перестук рёбер и «поп» на выходе. */
   playTubeRide(durationSec: number): void {
+    if (this.ctx.state === 'closed') return;
     const now = this.now();
     const dur = Math.max(0.8, durationSec);
     const end = now + dur;

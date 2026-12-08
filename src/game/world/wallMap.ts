@@ -97,8 +97,10 @@ function drawCompass(ctx: CanvasRenderingContext2D, cx: number, cy: number, faci
 }
 
 /** Текстура карты, повёрнутой так, чтобы её верх совпадал с направлением spot.facing. */
-function wallMapTexture(maze: Maze, spot: WallMapSpot, anisotropy: number): THREE.CanvasTexture {
-  const ctx = newCanvas(PX);
+function wallMapTexture(maze: Maze, spot: WallMapSpot, anisotropy: number, sizePx = PX): THREE.CanvasTexture {
+  const px = Math.max(128, Math.round(sizePx));
+  const ctx = newCanvas(px);
+  if (px !== PX) ctx.scale(px / PX, px / PX);
   const pad = 14;
   const headerH = 52;
   const footerH = 60;
@@ -232,13 +234,14 @@ export function buildWallMaps(
   spots: readonly WallMapSpot[],
   boardMaterial: THREE.Material,
   anisotropy: number,
+  sizePx = PX,
 ): THREE.Group {
   const group = new THREE.Group();
   const boards = new MeshBuilder();
   const sheet = new THREE.PlaneGeometry(MAP.w, MAP.h);
   for (const spot of spots) {
     const front = addWallBoard(boards, MAP, spot.cell, spot.facing);
-    const material = litMaterial(wallMapTexture(maze, spot, anisotropy), 0.22, 0.78);
+    const material = litMaterial(wallMapTexture(maze, spot, anisotropy, sizePx), 0.22, 0.78);
     group.add(posterMesh(sheet, material, front, dir3(spot.facing).negate(), mapTilt(spot.cell)));
   }
   if (boards.count > 0) group.add(mesh(boards.build(), boardMaterial, 'both'));

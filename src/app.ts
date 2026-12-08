@@ -2,6 +2,8 @@
 
 import * as THREE from 'three';
 
+import { computeCameraFov } from './core/controls.ts';
+import { computeGraphicsProfile, type GraphicsProfile } from './core/graphics.ts';
 import type { TrainingFactor } from './core/hints.ts';
 import type { Maze } from './core/maze.ts';
 import { FIELD_OF_VIEW, LAB_FOG } from './game/config.ts';
@@ -27,32 +29,41 @@ export interface DebugOptions {
 }
 
 export class App {
+  private readonly root: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.05, 450);
   private readonly input: Input;
   private readonly menu: MainMenu;
-  private readonly hud = new Hud();
+  private readonly hud: Hud;
   private readonly overlay = new Overlay();
   private readonly loading = el('div', { className: 'loading hidden', text: 'Подготовка стенда…' });
   private readonly debug: DebugOptions;
   private readonly controller = new AbortController();
+  private readonly resizeObserver?: ResizeObserver;
 
   private resources?: SharedResources;
   private sounds?: Sounds;
   private session?: GameSession;
+  private graphics: GraphicsProfile;
   private state: State = 'menu';
+  private contextLost = false;
+  private needsAudioResume = false;
+  private viewportW = 0;
+  private viewportH = 0;
+  private viewportDpr = 0;
   private lastTime = 0;
   private lockLostAt = 0;
   private loadToken = 0;
 
   constructor(root: HTMLElement, entries: MazeEntry[], debug: DebugOptions) {
+    this.root = root;
     this.debug = debug;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: debug.maze !== undefined });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.graphics = this.resolveGraphicsProfile(false);
     const canvas = this.renderer.domElement;
     canvas.className = 'view';
     canvas.tabIndex = 0;
@@ -61,17 +72,68 @@ export class App {
     this.scene.background = labAir;
     this.scene.fog = new THREE.FogExp2(labAir, 0.0045);
 
-    this.input = new Input(canvas);
+    this.hud = new Hud({
+      onPause: () => {
+        if (this.state === 'playing') this.pause();
+      },
+      onDoorDigit: (d) => {
+        if (this.state !== 'playing' || !this.session) return;
+        this.session.typeDoorDigit(d);
+        this.hud.updateDoor(this.session.hudDoor);
+      },
+      onDoorBackspace: () => {
+        if (this.state !== 'playing' || !this.session) return;
+        this.session.backspaceDoor();
+        this.hud.updateDoor(this.session.hudDoor);
+      },
+      onDoorSubmit: () => {
+        if (this.state !== 'playing' || !this.session) return;
+        this.session.submitDoor();
+        this.hud.updateDoor(this.session.hudDoor);
+      },
+    });
+    this.input = new Input(canvas, (touch) => this.applyTouchMode(touch));
+    this.applyTouchMode(this.input.touchMode);
     this.menu = new MainMenu(entries, (maze, factor) => this.startMaze(maze, true, factor), debug.factor);
-    root.append(canvas, this.hud.root, this.overlay.root, this.menu.root, this.loading);
+    root.append(canvas, this.input.touch.root, this.hud.root, this.overlay.root, this.menu.root, this.loading);
 
     const { signal } = this.controller;
+    const resumeAudioOnGesture = () => {
+      if (!this.sounds) return;
+      if (this.needsAudioResume || this.sounds.needsResume) {
+        this.needsAudioResume = false;
+        this.sounds.resume();
+      }
+    };
+    window.addEventListener('pointerdown', resumeAudioOnGesture, { signal, capture: true, passive: true });
+    window.addEventListener('touchend', resumeAudioOnGesture, { signal, capture: true, passive: true });
+    window.addEventListener('keydown', resumeAudioOnGesture, { signal, capture: true, passive: true });
+
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this.lastTime = 0;
+      this.renderer.setAnimationLoop(null);
+      if (this.state === 'playing' && !this.debugRun) this.pause();
+    }, { signal });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.lastTime = 0;
+      this.resize(true);
+      this.renderer.shadowMap.needsUpdate = true;
+      if (this.session) {
+        this.session.applyTo(this.camera);
+        this.renderer.render(this.scene, this.camera);
+      }
+      this.renderer.setAnimationLoop((t) => this.frame(t));
+    }, { signal });
+
     canvas.addEventListener('click', () => {
-      if (this.state === 'playing') this.input.lock();
+      if (this.state === 'playing' && !this.input.touchMode) this.input.lock();
     }, { signal });
     document.addEventListener('pointerlockchange', () => {
       // Esc в браузере сначала отпускает мышь — считаем это паузой.
-      if (!this.input.locked && this.state === 'playing') {
+      if (!this.input.locked && this.state === 'playing' && !this.input.touchMode) {
         this.lockLostAt = performance.now();
         this.pause();
       }
@@ -80,8 +142,23 @@ export class App {
     window.addEventListener('blur', () => {
       if (this.state === 'playing' && !this.debugRun) this.pause();
     }, { signal });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.needsAudioResume = true;
+        if (this.state === 'playing' && !this.debugRun) this.pause();
+      } else {
+        this.needsAudioResume = true;
+        this.sounds?.resume();
+      }
+    }, { signal });
     window.addEventListener('resize', () => this.resize(), { signal });
-    this.resize();
+    window.addEventListener('orientationchange', () => this.resize(), { signal });
+    window.visualViewport?.addEventListener('resize', () => this.resize(), { signal });
+    if (typeof ResizeObserver === 'function') {
+      this.resizeObserver = new ResizeObserver(() => this.resize());
+      this.resizeObserver.observe(canvas);
+    }
+    this.resize(true);
 
     const start = debug.maze ? entries.find((e) => e.id === debug.maze)?.maze : undefined;
     if (start) {
@@ -97,6 +174,7 @@ export class App {
   dispose(): void {
     this.loadToken++;
     this.renderer.setAnimationLoop(null);
+    this.resizeObserver?.disconnect();
     this.controller.abort();
     this.clearSession();
     this.input.dispose();
@@ -109,8 +187,23 @@ export class App {
   private get debugRun(): boolean { return this.debug.maze !== undefined; }
 
   private ensureResources(): SharedResources {
-    this.resources ??= new SharedResources(this.renderer);
+    this.resources ??= new SharedResources(this.renderer, this.graphics.anisotropy);
     return this.resources;
+  }
+
+  private resolveGraphicsProfile(mobile: boolean): GraphicsProfile {
+    return computeGraphicsProfile({
+      mobile,
+      devicePixelRatio: window.devicePixelRatio,
+      maxTextureSize: this.renderer.capabilities.maxTextureSize,
+      maxAnisotropy: this.renderer.capabilities.getMaxAnisotropy(),
+    });
+  }
+
+  private applyGraphicsProfile(mobile: boolean): void {
+    this.graphics = this.resolveGraphicsProfile(mobile);
+    this.renderer.setPixelRatio(this.graphics.pixelRatio);
+    this.resources?.setAnisotropy(this.graphics.anisotropy);
   }
 
   private scheduleResourcePrewarm(): void {
@@ -121,11 +214,27 @@ export class App {
     else setTimeout(prewarm, 120);
   }
 
-  private resize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+  private applyTouchMode(touch: boolean): void {
+    this.root.classList.toggle('touch-mode', touch);
+    this.hud.setTouchMode(touch);
+    this.applyGraphicsProfile(touch);
+  }
+
+  private resize(force = false): void {
+    const canvas = this.renderer.domElement;
+    const w = canvas.clientWidth || this.root.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || this.root.clientHeight || window.innerHeight;
+    if (w <= 0 || h <= 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    if (!force && w === this.viewportW && h === this.viewportH && dpr === this.viewportDpr) return;
+    this.viewportW = w;
+    this.viewportH = h;
+    this.viewportDpr = dpr;
+    this.applyGraphicsProfile(this.input.touchMode);
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    this.camera.fov = computeCameraFov(aspect, FIELD_OF_VIEW);
     this.camera.updateProjectionMatrix();
   }
 
@@ -148,6 +257,7 @@ export class App {
     this.menu.hide();
     this.overlay.hide();
     this.hud.hide();
+    this.input.setTouchActive(false);
     this.state = 'loading';
     this.loading.classList.remove('hidden');
 
@@ -167,11 +277,13 @@ export class App {
         seed: this.debug.seed,
         deterministic: this.debugRun,
         factor,
+        graphics: this.graphics,
       });
       this.session = session;
       this.scene.add(session.world.group);
       this.state = 'playing';
       this.loading.classList.add('hidden');
+      this.input.setTouchActive(true);
       this.hud.show(factor ? `${maze.name} · ×${factor}` : maze.name);
       this.renderer.domElement.focus();
     };
@@ -187,7 +299,9 @@ export class App {
   private pause(): void {
     if (!this.session) return;
     this.state = 'paused';
+    this.needsAudioResume = true;
     this.input.unlock();
+    this.input.setTouchActive(false);
     this.input.clear();
     this.hud.hideHints();
     const { maze, factor, elapsed } = this.session;
@@ -206,6 +320,9 @@ export class App {
   private resume(): void {
     this.overlay.hide();
     this.state = 'playing';
+    this.needsAudioResume = false;
+    this.sounds?.resume();
+    this.input.setTouchActive(!this.session?.isRidingTube);
     this.input.lock();
     this.renderer.domElement.focus();
   }
@@ -214,6 +331,7 @@ export class App {
     if (!this.session) return;
     this.state = 'won';
     this.input.unlock();
+    this.input.setTouchActive(false);
     this.input.clear();
     this.hud.hideHints();
     const { maze, factor, elapsed } = this.session;
@@ -242,6 +360,7 @@ export class App {
     this.overlay.hide();
     this.hud.hide();
     this.input.unlock();
+    this.input.setTouchActive(false);
     this.state = 'menu';
     this.menu.show();
   }
@@ -253,6 +372,10 @@ export class App {
 
   // --- цикл ------------------------------------------------------------------------
   private frame(timeMs: number): void {
+    if (this.contextLost) return;
+    // На iOS (особенно в standalone WebApp) верстка после поворота экрана может
+    // дообновиться позже события resize — сверяем фактический размер canvas перед кадром.
+    this.resize();
     const dt = this.lastTime ? Math.min((timeMs - this.lastTime) / 1000, 0.1) : 0;
     this.lastTime = timeMs;
     if (!this.session) return;
@@ -263,6 +386,7 @@ export class App {
         this.win();
       } else {
         const riding = this.session.isRidingTube;
+        this.input.setTouchActive(!riding);
         this.hud.updateDoor(this.session.hudDoor);
         this.hud.update(
           this.session.elapsed,

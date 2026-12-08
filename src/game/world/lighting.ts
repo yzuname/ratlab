@@ -21,8 +21,13 @@ export class LabLighting {
   private readonly lightDist: number;
   private readonly focus = new THREE.Vector3();
 
-  constructor(mazeWidthUnits: number, mazeHeightUnits: number, maxTextureSize: number) {
-    const mapSize = Math.min(SHADOW_MAP_SIZE, maxTextureSize);
+  constructor(
+    mazeWidthUnits: number,
+    mazeHeightUnits: number,
+    maxTextureSize: number,
+    shadowMapSize = SHADOW_MAP_SIZE,
+  ) {
+    const mapSize = Math.min(shadowMapSize, maxTextureSize);
     const radius = Math.min(SHADOW_RADIUS, Math.hypot(mazeWidthUnits, mazeHeightUnits) * 0.55 + 4);
     this.texelSize = (2 * radius) / mapSize;
     this.lightDist = Math.max(radius * 2.2, 60);

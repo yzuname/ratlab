@@ -104,8 +104,9 @@ export class TubeDoorsVisual {
     const lintelGeom = new THREE.BoxGeometry(DOOR_W + FRAME_THICK * 2, FRAME_THICK, FRAME_DEPTH);
     const backGeom = new THREE.PlaneGeometry(DOOR_W - 0.02, DOOR_H - 0.02);
     const mouthGeom = new THREE.CircleGeometry(0.56, 32);
-    const collarGeom = new THREE.TorusGeometry(0.57, 0.075, 14, 32);
-    const tabGeom = new THREE.BoxGeometry(0.11, 0.14, 0.14);
+    // Уплощаем муфту и защёлки по Z, чтобы они целиком прятались за закрытыми створками (z = FRAME_DEPTH * 0.85 = 0.102).
+    const collarGeom = new THREE.TorusGeometry(0.57, 0.075, 14, 32).scale(1, 1, 0.42);
+    const tabGeom = new THREE.BoxGeometry(0.11, 0.14, 0.055);
     const ringGeom = new THREE.TorusGeometry(TUBE_RADIUS + 0.035, 0.052, 10, 22);
     const matGeom = new THREE.PlaneGeometry(1.24, 1.24).rotateX(-Math.PI / 2);
     const backMat = new THREE.MeshStandardMaterial({ color: 0x162533, roughness: 0.72, metalness: 0.18 });
@@ -131,9 +132,9 @@ export class TubeDoorsVisual {
 
       // Устье трубы с муфтой и защёлками.
       const mouth = litMaterial(tubeMouthTexture(theme, anisotropy), 0.34, 0.3);
-      frame.add(mesh(mouthGeom, mouth, 'none', 0, MOUTH_Y, 0.026), mesh(collarGeom, ringMat, 'none', 0, MOUTH_Y, 0.048));
+      frame.add(mesh(mouthGeom, mouth, 'none', 0, MOUTH_Y, 0.026), mesh(collarGeom, ringMat, 'none', 0, MOUTH_Y, 0.052));
       for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-        const tab = mesh(tabGeom, ringMat, 'none', Math.cos(a) * 0.62, MOUTH_Y + Math.sin(a) * 0.62, 0.045);
+        const tab = mesh(tabGeom, ringMat, 'none', Math.cos(a) * 0.62, MOUTH_Y + Math.sin(a) * 0.62, 0.052);
         tab.rotation.z = a;
         frame.add(tab);
       }

@@ -5,10 +5,18 @@ import { describe, expect, it } from 'vitest';
 
 import { moveCircle, pushFromCircles } from '../src/core/collision.ts';
 import {
+  PORTRAIT_MAX_FOV, STICK_DEADZONE, STICK_RUN_THRESHOLD, clampAxis, computeCameraFov, evaluateStick, scaleMoveVector,
+} from '../src/core/controls.ts';
+import {
   DOOR_INTERACT_RADIUS, DOOR_OPEN_DURATION, backspaceLock, createExitDoors, doorInnerFace, isPassable, lockedDoorNear,
   submitLock, typeLockDigit, updateLock,
 } from '../src/core/doors.ts';
 import { formatMaze, generateMaze } from '../src/core/generator.ts';
+import {
+  DESKTOP_MAX_ANISOTROPY, DESKTOP_MAX_DPR, DESKTOP_SHADOW_MAP_SIZE, DESKTOP_WALL_MAP_SIZE,
+  MOBILE_MAX_ANISOTROPY, MOBILE_MAX_DPR, MOBILE_SHADOW_MAP_SIZE, MOBILE_WALL_MAP_SIZE,
+  computeGraphicsProfile,
+} from '../src/core/graphics.ts';
 import {
   TRAINING_FACTORS, chooseWall, createJunctionHints, createPlazaHints, createTaskDeck, findJunctions, findPlazas,
   hintWalls, makeTask, parseTrainingFactor, startFacing, wallKey,
@@ -501,5 +509,146 @@ describe('трубы ускоренного прохода', () => {
 
   it('в коротком лабиринте без длинных коридоров труб нет', () => {
     expect(tubesOf(parseMaze('---\n#######\n#S    E\n#######\n'))).toHaveLength(0);
+  });
+});
+
+describe('мобильная камера и сенсорный стик', () => {
+  it('адаптивный FOV сохраняет базовый угол в ландшафте и расширяет обзор в портрете', () => {
+    expect(computeCameraFov(16 / 9, 68)).toBe(68);
+    expect(computeCameraFov(1, 68)).toBe(68);
+    expect(computeCameraFov(0, 68)).toBe(68);
+
+    // 360×640 (aspect = 0.5625): горизонтальный FOV сохраняется на уровне ~68°
+    const fov360 = computeCameraFov(360 / 640, 68);
+    expect(fov360).toBeGreaterThan(95);
+    expect(fov360).toBeLessThan(PORTRAIT_MAX_FOV);
+    const hFov360 = (2 * Math.atan(Math.tan((fov360 * Math.PI) / 360) * (360 / 640)) * 180) / Math.PI;
+    expect(hFov360).toBeCloseTo(68, 1);
+
+    // 390×844 (aspect ≈ 0.462): ограничивается сверху и даёт горизонтальный обзор в районе 65–75°
+    const fov390 = computeCameraFov(390 / 844, 68);
+    expect(fov390).toBeLessThanOrEqual(PORTRAIT_MAX_FOV);
+    const hFov390 = (2 * Math.atan(Math.tan((fov390 * Math.PI) / 360) * (390 / 844)) * 180) / Math.PI;
+    expect(hFov390).toBeGreaterThanOrEqual(65);
+    expect(hFov390).toBeLessThanOrEqual(75);
+
+    // Экстремально узкое окно не уходит в бесконечность
+    expect(computeCameraFov(0.1, 68)).toBe(PORTRAIT_MAX_FOV);
+  });
+
+  it('виртуальный стик учитывает мёртвую зону, плавность, ограничение радиуса и порог бега', () => {
+    const R = 50;
+    // Центр и внутри мёртвой зоны — движения нет
+    expect(evaluateStick(0, 0, R)).toEqual({ forward: 0, side: 0, run: false, knobX: 0, knobY: 0, magnitude: 0 });
+    const tiny = evaluateStick(R * STICK_DEADZONE * 0.9, 0, R);
+    expect(tiny.forward).toBe(0);
+    expect(tiny.side).toBe(0);
+    expect(tiny.run).toBe(false);
+
+    // Лёгкий наклон вверх (dy < 0) — спокойный шаг вперёд, без бега
+    const halfUp = evaluateStick(0, -R * 0.55, R);
+    expect(halfUp.forward).toBeCloseTo(0.5);
+    expect(halfUp.side).toBeCloseTo(0);
+    expect(halfUp.run).toBe(false);
+    expect(halfUp.knobY).toBeCloseTo(-R * 0.55);
+
+    // Ровно на пороге бега — ещё шаг, чуть выше 85% — уже бег
+    expect(evaluateStick(0, -R * STICK_RUN_THRESHOLD, R).run).toBe(false);
+    const running = evaluateStick(0, -R * (STICK_RUN_THRESHOLD + 0.02), R);
+    expect(running.run).toBe(true);
+    expect(running.forward).toBeGreaterThan(0.8);
+    expect(running.forward).toBeLessThanOrEqual(1);
+
+    // Палец далеко за пределами круга — ручка зажата на maxRadius, длина вектора = 1
+    const farDiag = evaluateStick(200, 200, R);
+    expect(Math.hypot(farDiag.knobX, farDiag.knobY)).toBeCloseTo(R);
+    expect(Math.hypot(farDiag.forward, farDiag.side)).toBeCloseTo(1);
+    expect(farDiag.side).toBeGreaterThan(0);
+    expect(farDiag.forward).toBeLessThan(0);
+    expect(farDiag.run).toBe(true);
+  });
+
+  it('пропорциональное масштабирование скорости сохраняет малый наклон стика и нормирует диагональ клавиатуры', () => {
+    // Смотрим на север: forward = (0, -1), right = (1, 0)
+    const speed = 2.0;
+    expect(scaleMoveVector(0, -1, 1, 0, 0, 0, speed)).toEqual({ vx: 0, vz: 0 });
+
+    // Половинный наклон стика вперёд даёт половину скорости
+    const slow = scaleMoveVector(0, -1, 1, 0, 0.5, 0, speed);
+    expect(slow.vx).toBeCloseTo(0);
+    expect(slow.vz).toBeCloseTo(-1.0);
+
+    // Полный наклон вперёд — полная скорость
+    const full = scaleMoveVector(0, -1, 1, 0, 1, 0, speed);
+    expect(Math.hypot(full.vx, full.vz)).toBeCloseTo(speed);
+
+    // Диагональ клавиатуры W+D (len = √2) не разгоняет выше speed
+    const diag = scaleMoveVector(0, -1, 1, 0, 1, 1, speed);
+    expect(Math.hypot(diag.vx, diag.vz)).toBeCloseTo(speed);
+    expect(diag.vx).toBeCloseTo(speed / Math.SQRT2);
+    expect(diag.vz).toBeCloseTo(-speed / Math.SQRT2);
+
+    expect(clampAxis(1.8)).toBe(1);
+    expect(clampAxis(-2.5)).toBe(-1);
+    expect(clampAxis(0.35)).toBe(0.35);
+  });
+});
+
+describe('графический профиль (десктоп и смартфон)', () => {
+  it('на десктопе сохраняет полные лимиты DPR, теней, анизотропии и настенных карт', () => {
+    const profile = computeGraphicsProfile({
+      mobile: false,
+      devicePixelRatio: 3,
+      maxTextureSize: 8192,
+      maxAnisotropy: 16,
+    });
+    expect(profile).toEqual({
+      mobile: false,
+      pixelRatio: DESKTOP_MAX_DPR,
+      shadowMapSize: DESKTOP_SHADOW_MAP_SIZE,
+      anisotropy: DESKTOP_MAX_ANISOTROPY,
+      wallMapSize: DESKTOP_WALL_MAP_SIZE,
+    });
+  });
+
+  it('в мобильном профиле ограничивает DPR 1.5, тени 1024, анизотропию 4 и уменьшает настенные карты', () => {
+    const profile = computeGraphicsProfile({
+      mobile: true,
+      devicePixelRatio: 3,
+      maxTextureSize: 4096,
+      maxAnisotropy: 16,
+    });
+    expect(profile).toEqual({
+      mobile: true,
+      pixelRatio: MOBILE_MAX_DPR,
+      shadowMapSize: MOBILE_SHADOW_MAP_SIZE,
+      anisotropy: MOBILE_MAX_ANISOTROPY,
+      wallMapSize: MOBILE_WALL_MAP_SIZE,
+    });
+    expect(profile.wallMapSize).toBeLessThan(DESKTOP_WALL_MAP_SIZE);
+  });
+
+  it('учитывает реальные аппаратные ограничения WebGL и некорректные входные значения', () => {
+    const weakGpu = computeGraphicsProfile({
+      mobile: true,
+      devicePixelRatio: 1.25,
+      maxTextureSize: 512,
+      maxAnisotropy: 2,
+    });
+    expect(weakGpu.pixelRatio).toBe(1.25);
+    expect(weakGpu.shadowMapSize).toBe(512);
+    expect(weakGpu.anisotropy).toBe(2);
+    expect(weakGpu.wallMapSize).toBe(MOBILE_WALL_MAP_SIZE);
+
+    const tinyTex = computeGraphicsProfile({
+      mobile: false,
+      devicePixelRatio: Number.NaN,
+      maxTextureSize: 256,
+      maxAnisotropy: 0,
+    });
+    expect(tinyTex.pixelRatio).toBe(1);
+    expect(tinyTex.shadowMapSize).toBe(256);
+    expect(tinyTex.wallMapSize).toBe(256);
+    expect(tinyTex.anisotropy).toBe(1);
   });
 });

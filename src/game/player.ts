@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 
 import { moveCircle, pushFromCircles, resolve } from '../core/collision.ts';
+import { clampAxis, scaleMoveVector } from '../core/controls.ts';
 import type { Cell } from '../core/maze.ts';
 import {
   ACCELERATION, DEG, EYE_HEIGHT, HEAD_BOB, MOUSE_SENSITIVITY, PLAYER_RADIUS, RUN_SPEED, STRIDE, TILE, TURN_ACCELERATION,
@@ -22,12 +23,13 @@ export interface Controls {
 }
 
 export function readControls(input: Input): Controls {
+  const stick = input.stick;
   return {
-    // Две схемы одновременно: WASD + мышь (A/D — шаг вбок) и одни стрелки (←/→ — поворот).
-    forward: +input.isDown('KeyW', 'ArrowUp') - +input.isDown('KeyS', 'ArrowDown'),
-    side: +input.isDown('KeyD') - +input.isDown('KeyA'),
+    // Две схемы одновременно: WASD + мышь / сенсорный стик (A/D — шаг вбок) и одни стрелки (←/→ — поворот).
+    forward: clampAxis(+input.isDown('KeyW', 'ArrowUp') - +input.isDown('KeyS', 'ArrowDown') + stick.forward),
+    side: clampAxis(+input.isDown('KeyD') - +input.isDown('KeyA') + stick.side),
     turn: +input.isDown('ArrowRight') - +input.isDown('ArrowLeft'),
-    run: input.isDown('ShiftLeft', 'ShiftRight'),
+    run: input.isDown('ShiftLeft', 'ShiftRight') || stick.run,
   };
 }
 
@@ -63,9 +65,9 @@ export class Player {
   get scurryPhase(): number { return this.phase; }
   get scurryAmount(): number { return this.bobWeight; }
 
-  look(dx: number, dy: number): void {
-    this.yaw = (this.yaw + dx * MOUSE_SENSITIVITY) % 360;
-    this.pitch = Math.min(85, Math.max(-85, this.pitch - dy * MOUSE_SENSITIVITY));
+  look(dx: number, dy: number, sensitivity = MOUSE_SENSITIVITY): void {
+    this.yaw = (this.yaw + dx * sensitivity) % 360;
+    this.pitch = Math.min(85, Math.max(-85, this.pitch - dy * sensitivity));
   }
 
   /** Мгновенный перенос в целевую точку (по завершении поездки по трубе) с обнулением инерции. */
@@ -94,13 +96,7 @@ export class Player {
     const fz = -Math.cos(y);
     const rx = Math.cos(y);
     const rz = Math.sin(y);
-    let tx = fx * c.forward + rx * c.side;
-    let tz = fz * c.forward + rz * c.side;
-    const len = Math.hypot(tx, tz);
-    if (len > 0) {
-      tx = (tx / len) * speed;
-      tz = (tz / len) * speed;
-    }
+    const { vx: tx, vz: tz } = scaleMoveVector(fx, fz, rx, rz, c.forward, c.side, speed);
     const k = expSmooth(ACCELERATION, dt);
     this.vx += (tx - this.vx) * k;
     this.vz += (tz - this.vz) * k;

@@ -115,7 +115,11 @@ export class MainMenu {
       el('div', { className: 'menu-buttons' },
         el('button', { className: 'secondary', text: 'Открыть файл…', onClick: () => fileInput.click() }),
         this.startButton),
-      el('p', { className: 'footnote', text: 'Свой стенд — текстовый файл в формате YZL: откройте его кнопкой или перетащите в окно.' }),
+      el('p', { className: 'footnote' },
+        'Свой стенд — текстовый файл в формате YZL: откройте его кнопкой',
+        el('span', { className: 'desktop-only', text: ' или перетащите в окно' }),
+        '.',
+      ),
       fileInput,
     );
     this.setupDragAndDrop();
@@ -142,8 +146,11 @@ export class MainMenu {
     const options: readonly (TrainingFactor | undefined)[] = [undefined, ...TRAINING_FACTORS];
     this.factorButtons.replaceChildren(...options.map((value) => {
       const active = this.factor === value;
+      const classes = ['factor-btn'];
+      if (value === undefined) classes.push('factor-btn-all');
+      if (active) classes.push('selected');
       const b = el('button', {
-        className: active ? 'factor-btn selected' : 'factor-btn',
+        className: classes.join(' '),
         text: value === undefined ? 'Все' : `×${value}`,
         onClick: () => {
           this.factor = value;
@@ -260,7 +267,8 @@ function preview(maze: Maze): HTMLCanvasElement {
   }));
   ctx.putImageData(img, 0, 0);
   const scale = Math.max(1, Math.floor(Math.min(440 / maze.width, 230 / maze.height)));
-  canvas.style.width = `${maze.width * scale}px`;
-  canvas.style.height = `${maze.height * scale}px`;
+  canvas.style.setProperty('--preview-w', `${maze.width * scale}px`);
+  canvas.style.setProperty('--preview-ratio', String(maze.width / maze.height));
+  canvas.style.aspectRatio = `${maze.width} / ${maze.height}`;
   return canvas;
 }

@@ -3,13 +3,14 @@
 import type * as THREE from 'three';
 
 import { backspaceLock, hudDoorNear, lockedDoorNear, submitLock, typeLockDigit, unlockLock } from '../core/doors.ts';
+import type { GraphicsProfile } from '../core/graphics.ts';
 import type { TrainingFactor } from '../core/hints.ts';
 import type { Maze } from '../core/maze.ts';
 import { shortestPathLength } from '../core/pathfinding.ts';
 import { hashString, seededRandom } from '../core/random.ts';
 import { enteredTube, type Door, type TubeDoor } from '../core/tubes.ts';
 import { AutoPilot } from './autopilot.ts';
-import { TILE, TILE_METERS } from './config.ts';
+import { TILE, TILE_METERS, TOUCH_LOOK_SENSITIVITY } from './config.ts';
 import type { Input } from './input.ts';
 import { Player, readControls } from './player.ts';
 import type { Sounds } from './sounds.ts';
@@ -24,6 +25,7 @@ export interface SessionOptions {
   seed?: number;
   deterministic?: boolean;
   factor?: TrainingFactor;
+  graphics?: GraphicsProfile;
 }
 
 export class GameSession {
@@ -48,7 +50,7 @@ export class GameSession {
         ? seededRandom(hashString(maze.source ?? maze.name))
         : Math.random;
 
-    this.world = new LabWorld(maze, res, rand, options.factor);
+    this.world = new LabWorld(maze, res, rand, options.factor, options.graphics);
     this.player = new Player(this.world, sounds);
 
     const at = options.at;
@@ -74,7 +76,7 @@ export class GameSession {
 
   /** Цифры, Backspace и Enter для ближайшей запертой двери. true — клавиша обработана. */
   handleDoorKey(e: KeyboardEvent): boolean {
-    const door = this.ride ? undefined : lockedDoorNear(this.world.doors, this.player.x, this.player.z);
+    const door = this.activeLockedDoor();
     if (!door || e.ctrlKey || e.metaKey || e.altKey) return false;
 
     const erase = e.code === 'Backspace';
@@ -84,16 +86,50 @@ export class GameSession {
     e.preventDefault();
     if (e.repeat && !erase) return true;
 
-    const result = erase ? backspaceLock(door) : enter ? submitLock(door) : typeLockDigit(door, digit!);
+    if (erase) this.backspaceDoor();
+    else if (enter) this.submitDoor();
+    else this.typeDoorDigit(digit!);
+    return true;
+  }
+
+  /** Ввести одну цифру в замок ближайшей запертой двери (с клавиатуры или экранной панели). */
+  typeDoorDigit(digit: string): boolean {
+    const door = this.activeLockedDoor();
+    if (!door) return false;
+    this.playLockResult(typeLockDigit(door, digit));
+    return true;
+  }
+
+  /** Стереть последнюю цифру кода ближайшей запертой двери. */
+  backspaceDoor(): boolean {
+    const door = this.activeLockedDoor();
+    if (!door) return false;
+    this.playLockResult(backspaceLock(door));
+    return true;
+  }
+
+  /** Проверить набранный код ближайшей запертой двери. */
+  submitDoor(): boolean {
+    const door = this.activeLockedDoor();
+    if (!door) return false;
+    this.playLockResult(submitLock(door));
+    return true;
+  }
+
+  private activeLockedDoor(): Door | undefined {
+    return this.ride ? undefined : lockedDoorNear(this.world.doors, this.player.x, this.player.z);
+  }
+
+  private playLockResult(result: 'typed' | 'unlocked' | 'wrong' | 'ignored' | 'empty'): void {
     if (result === 'unlocked') this.sounds?.playDoorOpen();
     else if (result === 'wrong') this.sounds?.playWrong();
     else if (result === 'typed') this.sounds?.playKeyClick();
-    return true;
   }
 
   /** Один кадр симуляции. Возвращает true, если крыса вышла через шлюз (победа). */
   step(dt: number, input: Input): boolean {
     const mouse = input.takeMouseDelta();
+    const touchLook = input.takeTouchLookDelta();
 
     if (this.ride) {
       this.elapsed += dt;
@@ -103,7 +139,8 @@ export class GameSession {
       return false;
     }
 
-    this.player.look(mouse.x, mouse.y);
+    if (mouse.x !== 0 || mouse.y !== 0) this.player.look(mouse.x, mouse.y);
+    if (touchLook.x !== 0 || touchLook.y !== 0) this.player.look(touchLook.x, touchLook.y, TOUCH_LOOK_SENSITIVITY);
 
     // Автопилот на большой скорости делает много фиксированных шагов за кадр.
     const substeps = this.autopilot ? this.speed : 1;
@@ -123,6 +160,7 @@ export class GameSession {
       if (tube) {
         const track = this.world.startTubeRide(tube);
         this.ride = { door: tube, track, elapsed: 0 };
+        input.setTouchActive(false);
         this.sounds?.playTubeRide(track.duration);
       }
     }

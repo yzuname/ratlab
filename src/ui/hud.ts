@@ -28,6 +28,28 @@ function whiskersSvg(side: 'left' | 'right'): string {
     </svg>`;
 }
 
+export interface HudActions {
+  onPause: () => void;
+  onDoorDigit: (digit: string) => void;
+  onDoorBackspace: () => void;
+  onDoorSubmit: () => void;
+}
+
+const KEYPAD_KEYS: readonly { label: string; kind: 'digit' | 'erase' | 'submit'; ariaLabel?: string }[] = [
+  { label: '1', kind: 'digit' },
+  { label: '2', kind: 'digit' },
+  { label: '3', kind: 'digit' },
+  { label: '4', kind: 'digit' },
+  { label: '5', kind: 'digit' },
+  { label: '6', kind: 'digit' },
+  { label: '7', kind: 'digit' },
+  { label: '8', kind: 'digit' },
+  { label: '9', kind: 'digit' },
+  { label: '⌫', kind: 'erase', ariaLabel: 'Стереть' },
+  { label: '0', kind: 'digit' },
+  { label: '✓', kind: 'submit', ariaLabel: 'Проверить' },
+];
+
 export class Hud {
   readonly root = el('div', { className: 'hud hidden' });
   private readonly whiskers = el('div', { className: 'whiskers' });
@@ -44,15 +66,49 @@ export class Hud {
   private readonly doorDigits = el('span', { className: 'door-digits' });
   private readonly doorCaret = el('span', { className: 'door-caret' });
   private readonly doorStatus = el('div', { className: 'door-status' });
+  private readonly doorKeypad = el('div', { className: 'door-keypad' });
   private whiskersOn = true;
+  private touchMode = false;
   private doorShown = '';   // состояние двери на панели; пусто — панель скрыта
 
-  constructor() {
+  constructor(actions: HudActions) {
+    const pauseBtn = el('button', { className: 'pause-btn', onClick: () => actions.onPause() });
+    pauseBtn.type = 'button';
+    pauseBtn.tabIndex = -1;
+    pauseBtn.setAttribute('aria-label', 'Пауза');
+    pauseBtn.title = 'Пауза (Esc)';
+    pauseBtn.innerHTML =
+      '<svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<rect x="5" y="4" width="5" height="16" rx="1.5"/>' +
+      '<rect x="14" y="4" width="5" height="16" rx="1.5"/>' +
+      '</svg>';
+
+    const topBar = el('div', { className: 'hud-top' },
+      this.timer,
+      el('div', { className: 'hud-right' }, this.name, pauseBtn),
+    );
+
+    for (const key of KEYPAD_KEYS) {
+      const btn = el('button', {
+        className: key.kind === 'digit' ? 'door-key' : `door-key door-key-${key.kind}`,
+        text: key.label,
+        onClick: () => {
+          if (key.kind === 'digit') actions.onDoorDigit(key.label);
+          else if (key.kind === 'erase') actions.onDoorBackspace();
+          else actions.onDoorSubmit();
+        },
+      });
+      btn.type = 'button';
+      btn.tabIndex = -1;
+      if (key.ariaLabel) btn.setAttribute('aria-label', key.ariaLabel);
+      this.doorKeypad.append(btn);
+    }
+
     const inputField = el('span', { className: 'door-input' }, this.doorDigits, this.doorCaret);
     const row = el('div', { className: 'door-row' }, this.doorExpr, inputField);
-    this.doorBox.append(this.doorTitle, row, this.doorStatus);
+    this.doorBox.append(this.doorTitle, row, this.doorStatus, this.doorKeypad);
     this.whiskers.innerHTML = whiskersSvg('left') + whiskersSvg('right');
-    this.root.append(this.whiskers, this.timer, this.name, this.doorBox, this.lockHint, this.hint);
+    this.root.append(this.whiskers, topBar, this.doorBox, this.lockHint, this.hint);
   }
 
   get whiskersEnabled(): boolean { return this.whiskersOn; }
@@ -60,6 +116,14 @@ export class Hud {
   toggleWhiskers(): void {
     this.whiskersOn = !this.whiskersOn;
     this.whiskers.classList.toggle('hidden', !this.whiskersOn);
+  }
+
+  /** В сенсорном режиме скрывает десктопные подсказки про мышь и WASD. */
+  setTouchMode(enabled: boolean): void {
+    this.touchMode = enabled;
+    this.hint.classList.toggle('hidden', enabled);
+    this.lockHint.classList.toggle('hidden', enabled);
+    this.doorShown = '';
   }
 
   show(mazeName: string): void {
@@ -82,12 +146,15 @@ export class Hud {
 
   /** Панель ввода кода: запертая дверь рядом (шлюз или труба) либо только что открытая. */
   updateDoor(door: Door | undefined): void {
-    const shown = door ? `${door.kind}|${door.task.expr}|${door.state}|${door.input}|${door.feedback}` : '';
+    const shown = door
+      ? `${this.touchMode ? 1 : 0}|${door.kind}|${door.task.expr}|${door.state}|${door.input}|${door.feedback}`
+      : '';
     if (shown === this.doorShown) return;
     this.doorShown = shown;
     const box = this.doorBox.classList;
     box.remove('wrong', 'correct', 'tube');
     box.toggle('hidden', !door);
+    this.root.classList.toggle('door-open', Boolean(door));
     if (!door) return;
 
     const tube = door.kind === 'tube';
@@ -100,11 +167,14 @@ export class Hud {
       this.doorTitle.textContent = door.kind === 'tube' ? `ТРУБА · СРЕЗКА (−${door.skipSteps} ШАГОВ)` : 'ШЛЮЗ ЗАПЕРТ · ВВЕДИТЕ ОТВЕТ';
       this.doorStatus.textContent = wrong
         ? 'Неверно — попробуйте ещё раз'
-        : 'Введите ответ цифрами · Backspace — стереть · Enter — проверить';
+        : this.touchMode
+          ? 'Наберите ответ · ✓ — проверить'
+          : 'Введите ответ цифрами · Backspace — стереть · Enter — проверить';
     }
     this.doorExpr.textContent = `${door.task.expr} =`;
     this.doorDigits.textContent = unlocked ? `✓ ${door.task.answer}` : door.input;
     this.doorCaret.classList.toggle('hidden', unlocked);
+    this.doorKeypad.classList.toggle('hidden', unlocked);
 
     box.toggle('tube', tube);
     box.toggle('correct', unlocked);

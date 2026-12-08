@@ -4,6 +4,7 @@ import * as THREE from 'three';
 
 import type { Circle } from '../../core/collision.ts';
 import { createExitDoors, isPassable, updateLock, type ExitDoor } from '../../core/doors.ts';
+import { DESKTOP_MAX_ANISOTROPY, type GraphicsProfile } from '../../core/graphics.ts';
 import { createTaskDeck, startFacing, type TrainingFactor } from '../../core/hints.ts';
 import type { Maze } from '../../core/maze.ts';
 import { createTubeDoors, type Door, type TubeDoor } from '../../core/tubes.ts';
@@ -32,15 +33,17 @@ export class SharedResources {
   readonly stand: THREE.MeshStandardMaterial;
   readonly labCeiling: THREE.CanvasTexture;
   readonly labWall: THREE.CanvasTexture;
-  readonly anisotropy: number;
   readonly maxTextureSize: number;
   readonly materials: ReadonlySet<THREE.Material>;
+  private readonly maxSupportedAnisotropy: number;
+  private currentAnisotropy: number;
 
-  constructor(renderer: THREE.WebGLRenderer) {
-    this.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  constructor(renderer: THREE.WebGLRenderer, maxAnisotropy = DESKTOP_MAX_ANISOTROPY) {
+    this.maxSupportedAnisotropy = Math.max(1, renderer.capabilities.getMaxAnisotropy());
+    this.currentAnisotropy = Math.max(1, Math.min(maxAnisotropy, this.maxSupportedAnisotropy));
     this.maxTextureSize = renderer.capabilities.maxTextureSize;
-    this.labCeiling = labCeilingTexture(this.anisotropy);
-    this.labWall = labWallTexture(this.anisotropy);
+    this.labCeiling = labCeilingTexture(this.currentAnisotropy);
+    this.labWall = labWallTexture(this.currentAnisotropy);
 
     const textured = (pair: TexturePair, normalScale: number, roughness: number, metalness = 0) =>
       new THREE.MeshStandardMaterial({
@@ -51,11 +54,33 @@ export class SharedResources {
         roughness,
         metalness,
       });
-    this.cardboardWall = textured(cardboardWallAtlas(this.anisotropy), 0.85, 0.92);
-    this.cardboardTop = textured(cardboardTopTextures(this.anisotropy), 0.9, 0.88);
-    this.table = textured(labTableTextures(this.anisotropy), 0.35, 0.58, 0.04);
+    this.cardboardWall = textured(cardboardWallAtlas(this.currentAnisotropy), 0.85, 0.92);
+    this.cardboardTop = textured(cardboardTopTextures(this.currentAnisotropy), 0.9, 0.88);
+    this.table = textured(labTableTextures(this.currentAnisotropy), 0.35, 0.58, 0.04);
     this.stand = new THREE.MeshStandardMaterial({ color: 0xc2d0dc, vertexColors: true, roughness: 0.45, metalness: 0.12 });
     this.materials = new Set([this.cardboardWall, this.cardboardTop, this.table, this.stand]);
+  }
+
+  get anisotropy(): number {
+    return this.currentAnisotropy;
+  }
+
+  /** Обновляет лимит анизотропной фильтрации для общих текстур (при смене графического профиля). */
+  setAnisotropy(limit: number): void {
+    const next = Math.max(1, Math.min(limit, this.maxSupportedAnisotropy));
+    if (next === this.currentAnisotropy) return;
+    this.currentAnisotropy = next;
+    const apply = (tex: THREE.Texture | null | undefined) => {
+      if (!tex) return;
+      tex.anisotropy = next;
+      tex.needsUpdate = true;
+    };
+    apply(this.labCeiling);
+    apply(this.labWall);
+    for (const m of this.materials as ReadonlySet<THREE.MeshStandardMaterial>) {
+      apply(m.map);
+      apply(m.normalMap);
+    }
   }
 
   dispose(): void {
@@ -82,21 +107,28 @@ export class LabWorld {
   private readonly lighting: LabLighting;
 
   /** rand задаёт примеры на карточках и дверях; factor ограничивает таблицу умножения одной цифрой. */
-  constructor(maze: Maze, res: SharedResources, rand: () => number, factor?: TrainingFactor) {
+  constructor(
+    maze: Maze,
+    res: SharedResources,
+    rand: () => number,
+    factor?: TrainingFactor,
+    graphics?: GraphicsProfile,
+  ) {
     this.maze = maze;
     this.shared = res.materials;
+    const anisotropy = graphics ? Math.min(res.anisotropy, graphics.anisotropy) : res.anisotropy;
 
     const cardboard = buildCardboardWalls(maze);
     const nextTask = createTaskDeck(rand, factor);
-    const hints = buildHints(maze, res.stand, res.anisotropy, rand, nextTask);
+    const hints = buildHints(maze, res.stand, anisotropy, rand, nextTask);
     const mapSpots = findWallMaps(maze);
     this.stands = hints.stands;
     this.exitDoors = createExitDoors(maze, rand, T, nextTask);
     this.tubeDoors = createTubeDoors(maze, mapSpots, rand, T, nextTask);
     this.doors = [...this.exitDoors, ...this.tubeDoors];
-    this.exitVisual = new ExitDoorsVisual(this.exitDoors, res.anisotropy);
-    this.tubeVisual = new TubeDoorsVisual(this.tubeDoors, res.anisotropy);
-    this.lighting = new LabLighting(maze.width * T, maze.height * T, res.maxTextureSize);
+    this.exitVisual = new ExitDoorsVisual(this.exitDoors, anisotropy);
+    this.tubeVisual = new TubeDoorsVisual(this.tubeDoors, anisotropy);
+    this.lighting = new LabLighting(maze.width * T, maze.height * T, res.maxTextureSize, graphics?.shadowMapSize);
 
     this.group.add(
       mesh(cardboard.walls, res.cardboardWall, 'both'),
@@ -104,10 +136,10 @@ export class LabWorld {
       mesh(buildTabletop(maze), res.table, 'receive'),
       buildTableSurroundings(maze),
       buildLabRoom(maze, res.labCeiling, res.labWall),
-      buildExitSigns(maze, res.anisotropy),
+      buildExitSigns(maze, anisotropy),
       buildCheese(maze),
       hints.group,
-      buildWallMaps(maze, mapSpots, res.stand, res.anisotropy),
+      buildWallMaps(maze, mapSpots, res.stand, anisotropy, graphics?.wallMapSize),
       this.exitVisual.group,
       this.tubeVisual.group,
       this.lighting.group,

@@ -11,6 +11,7 @@ export const WALK_SPEED = 2.1;        // шустрый крысиный шаг
 export const RUN_SPEED = 4.4;         // крысиный бег
 export const ACCELERATION = 14.0;     // резвый старт и остановка
 export const MOUSE_SENSITIVITY = 0.12;   // градусов на пиксель
+export const TOUCH_LOOK_SENSITIVITY = 0.35;  // градусов на пиксель свайпа на сенсорном экране
 export const TURN_SPEED = 125;           // поворот стрелками, градусов в секунду
 export const TURN_ACCELERATION = 14;
 export const STRIDE = 0.44;              // короткий семенящий шаг: покачивание головы и цокот лапок

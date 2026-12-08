@@ -2,6 +2,9 @@ node_modules/
 dist/
 .cache/
 *.png
+!public/*.png
 .edge-profile/
 IDEAS.md
 MOBILE_PLAN.md
+CONTEXT.md
+AGENTS.md
