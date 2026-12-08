@@ -87,7 +87,8 @@ interface Entry {
   door: TubeDoor;
   leaves: THREE.Mesh[];
   outerTube: THREE.Mesh;
-  rideTube: THREE.Mesh;   // полная труба, видна только во время пролёта
+  rideTube: THREE.Mesh;   // полная верхняя труба с подсветкой, видна только во время пролёта
+  shaftTube: THREE.Mesh;  // непрозрачное колено внутри картонной стены, видно только во время пролёта
   mouth: THREE.MeshStandardMaterial;
   track: TubeRideTrack;
   refresh: () => void;
@@ -108,6 +109,7 @@ export class TubeDoorsVisual {
     const collarGeom = new THREE.TorusGeometry(0.57, 0.075, 14, 32).scale(1, 1, 0.42);
     const tabGeom = new THREE.BoxGeometry(0.11, 0.14, 0.055);
     const ringGeom = new THREE.TorusGeometry(TUBE_RADIUS + 0.035, 0.052, 10, 22);
+    const flangeGeom = new THREE.TorusGeometry(TUBE_RADIUS + 0.045, 0.068, 12, 24).rotateX(Math.PI / 2);
     const matGeom = new THREE.PlaneGeometry(1.24, 1.24).rotateX(-Math.PI / 2);
     const backMat = new THREE.MeshStandardMaterial({ color: 0x162533, roughness: 0.72, metalness: 0.18 });
     const zAxis = new THREE.Vector3(0, 0, 1);
@@ -150,29 +152,45 @@ export class TubeDoorsVisual {
       frame.add(...leaves);
       this.group.add(frame);
 
-      // Труба над стенами.
-      const curves = tubeCurves(door, index, DOOR_H);
+      // Труба: колено внутри стены и полупрозрачная дуга над картонным лабиринтом.
+      const curves = tubeCurves(door, index, MOUTH_Y);
       const tubeMesh = (
-        curve: THREE.CatmullRomCurve3, segments: number, sides: number, repeat: number, look: THREE.MeshStandardMaterialParameters,
+        curve: THREE.CatmullRomCurve3,
+        segments: number,
+        sides: number,
+        repeat: number,
+        look: THREE.MeshStandardMaterialParameters,
+        solid = false,
       ) => {
-        const texture = ribbedTubeTexture(theme, anisotropy);
+        const texture = ribbedTubeTexture(theme, anisotropy, solid);
         texture.repeat.set(repeat, 1);
         const material = new THREE.MeshStandardMaterial({
-          map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false, metalness: 0.04, ...look,
+          map: texture,
+          transparent: !solid,
+          side: solid ? THREE.BackSide : THREE.DoubleSide,
+          depthWrite: solid,
+          metalness: 0.04,
+          ...look,
         });
         return mesh(new THREE.TubeGeometry(curve, segments, TUBE_RADIUS, sides), material);
       };
       const outerLength = curves.outer.getLength();
       const outerTube = tubeMesh(curves.outer, 56, 16, Math.max(4, Math.round(outerLength / 1.5)), { opacity: 0.86, roughness: 0.24 });
-      const rideTube = tubeMesh(curves.ride, 76, 18, Math.max(5, Math.round(curves.ride.getLength() / 1.4)), {
+      const rideTube = tubeMesh(curves.outer, 76, 18, Math.max(5, Math.round(outerLength / 1.4)), {
         opacity: 0.88, roughness: 0.22, emissive: theme.main, emissiveIntensity: 0.18,
       });
+      const shaftTube = tubeMesh(
+        curves.shaft, 28, 18, Math.max(2, Math.round(curves.shaft.getLength() / 1.4)),
+        { roughness: 0.28, emissive: theme.main, emissiveIntensity: 0.26 }, true,
+      );
       rideTube.visible = false;
-      this.group.add(outerTube, rideTube);
+      shaftTube.visible = false;
+      this.group.add(outerTube, rideTube, shaftTube);
 
-      // Соединительные кольца вдоль трубы.
+      // Посадочный фланец на верхнем срезе картонной стены и соединительные кольца вдоль дуги.
+      this.group.add(mesh(flangeGeom, ringMat, 'cast', curves.wallExit.x, curves.wallExit.y + 0.02, curves.wallExit.z));
       const rings = Math.max(4, Math.floor(outerLength / 2.6));
-      for (let r = 0; r <= rings; r++) {
+      for (let r = 1; r <= rings; r++) {
         const ring = mesh(ringGeom, ringMat, 'cast');
         ring.position.copy(curves.outer.getPointAt(r / rings));
         ring.quaternion.setFromUnitVectors(zAxis, curves.outer.getTangentAt(r / rings).normalize());
@@ -184,7 +202,7 @@ export class TubeDoorsVisual {
       this.group.add(mesh(matGeom, matMaterial, 'none', landing.x, 0.014, landing.z));
 
       const track = new TubeRideTrack(curves.ride, dir3(door.targetFacing));
-      this.entries.push({ door, leaves, outerTube, rideTube, mouth, track, refresh: facade.refresh, slide: 0 });
+      this.entries.push({ door, leaves, outerTube, rideTube, shaftTube, mouth, track, refresh: facade.refresh, slide: 0 });
     });
   }
 
@@ -218,8 +236,10 @@ export class TubeDoorsVisual {
 
   private showRide(door: TubeDoor | undefined): void {
     for (const e of this.entries) {
-      e.rideTube.visible = e.door === door;
-      e.outerTube.visible = e.door !== door;
+      const riding = e.door === door;
+      e.rideTube.visible = riding;
+      e.shaftTube.visible = riding;
+      e.outerTube.visible = !riding;
     }
   }
 }

@@ -18,7 +18,8 @@ const BOX_TINTS: readonly RGB[] = [
   [1.06, 1.03, 0.98],
 ];
 
-const ATLAS_EPS = 0.0025;
+const ATLAS_EPS_U = 0.0025;
+const ATLAS_EPS_V = ATLAS_EPS_U * (WALL_ATLAS_COLS / WALL_ATLAS_ROWS);
 export const EXIT_ARCH_BOTTOM = 2.15;
 
 /** Быстрый детерминированный хэш целых координат. */
@@ -46,11 +47,11 @@ function addAtlasWallFace(
 ): void {
   const col = variant % WALL_ATLAS_COLS;
   const row = Math.floor(variant / WALL_ATLAS_COLS);
-  const u0 = col / WALL_ATLAS_COLS + ATLAS_EPS;
-  const u1 = (col + 1) / WALL_ATLAS_COLS - ATLAS_EPS;
+  const u0 = col / WALL_ATLAS_COLS + ATLAS_EPS_U;
+  const u1 = (col + 1) / WALL_ATLAS_COLS - ATLAS_EPS_U;
   // CanvasTexture.flipY = true: верхняя строка атласа (row=0) лежит в v ∈ [0.5, 1.0].
-  const v1 = 1 - row / WALL_ATLAS_ROWS - ATLAS_EPS;
-  const v0 = 1 - (row + 1) / WALL_ATLAS_ROWS + ATLAS_EPS;
+  const v1 = 1 - row / WALL_ATLAS_ROWS - ATLAS_EPS_V;
+  const v0 = 1 - (row + 1) / WALL_ATLAS_ROWS + ATLAS_EPS_V;
 
   const uVec = p1.clone().sub(p0);
   const vVec = v3(0, 1, 0);

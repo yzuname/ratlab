@@ -79,12 +79,12 @@ export function tubeMouthTexture(theme: TubeTheme, anisotropy: number): THREE.Ca
   return canvasTexture(ctx, anisotropy);
 }
 
-/** Повторяющаяся полупрозрачная стенка трубы: рёбра жёсткости, глянец и сквозные прорези. */
-export function ribbedTubeTexture(theme: TubeTheme, anisotropy: number): THREE.CanvasTexture {
+/** Повторяющаяся стенка трубы: рёбра жёсткости, глянец и прорези (solid = true — непрозрачное колено в стене). */
+export function ribbedTubeTexture(theme: TubeTheme, anisotropy: number, solid = false): THREE.CanvasTexture {
   const S = 256;   // u — вдоль оси трубы, v — вокруг неё
   const ctx = newCanvas(S);
 
-  ctx.globalAlpha = 0.72;
+  ctx.globalAlpha = solid ? 1 : 0.72;
   ctx.fillStyle = theme.main;
   ctx.fillRect(0, 0, S, S);
   ctx.globalAlpha = 1;
@@ -111,16 +111,16 @@ export function ribbedTubeTexture(theme: TubeTheme, anisotropy: number): THREE.C
   ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, S, S);
 
-  // Прорези: сквозь них видны лабиринт и лаборатория.
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+  // Прорези: снаружи — сквозные (видны лабиринт и лаборатория), внутри стены — глухие вмятины.
+  ctx.fillStyle = solid ? 'rgba(10, 26, 36, 0.28)' : 'rgba(0, 0, 0, 0.78)';
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
   ctx.lineWidth = 2;
   for (let i = 0; i < ribs; i += 2) {
     for (const y of [42, 128, 214]) {
       ellipse(ctx, (i + 0.5) * step, y, 6.5, 16);
-      ctx.globalCompositeOperation = 'destination-out';
+      if (!solid) ctx.globalCompositeOperation = 'destination-out';
       ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
+      if (!solid) ctx.globalCompositeOperation = 'source-over';
       ctx.stroke();
     }
   }
