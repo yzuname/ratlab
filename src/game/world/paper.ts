@@ -1,5 +1,5 @@
 // Текстуры карточек эксперимента (Canvas 2D): пример на клетчатом бланке со скотчем,
-// схема развилки или ангара со стрелками-ответами, а также табличка «ШЛЮЗ · ВЫХОД».
+// схема развилки или ангара со стрелками-ответами, а также табличка «ВЫХОД К СЫРУ».
 
 import type * as THREE from 'three';
 
@@ -139,7 +139,7 @@ export function plazaPaper(hint: PlazaHint, anisotropy: number): THREE.CanvasTex
   return canvasTexture(ctx, anisotropy);
 }
 
-/** Табличка «ШЛЮЗ · ВЫХОД» в жёлто-чёрной рамке. */
+/** Табличка «ВЫХОД К СЫРУ» в жёлто-чёрной рамке. */
 export function exitSign(anisotropy: number): THREE.CanvasTexture {
   const w = 512;
   const h = 176;
@@ -153,9 +153,9 @@ export function exitSign(anisotropy: number): THREE.CanvasTexture {
   ctx.strokeRect(24, 24, w - 48, h - 48);
 
   ctx.fillStyle = '#fff5b8';
-  ctx.font = `800 58px ${FONT}`;
+  ctx.font = `800 46px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('ШЛЮЗ · ВЫХОД', w / 2, h / 2 + 2);
+  ctx.fillText('ВЫХОД К СЫРУ', w / 2, h / 2 + 2, w - 88);
   return canvasTexture(ctx, anisotropy);
 }

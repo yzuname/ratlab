@@ -297,7 +297,8 @@ button:disabled { background: var(--button-disabled); color: var(--muted); curso
 }
 
 .maze-list {
-  flex: 0 0 min(420px, 44%);
+  flex: 1;
+  min-width: 0;
   position: relative;
   background: rgba(16, 32, 48, 0.86);
   border: 3px solid #111b29;
@@ -308,7 +309,6 @@ button:disabled { background: var(--button-disabled); color: var(--muted); curso
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 54vh;
 }
 
 .maze-item {
@@ -346,6 +346,9 @@ button:disabled { background: var(--button-disabled); color: var(--muted); curso
 
 .diff-pill {
   flex: 0 0 auto;
+  min-width: 6.2rem;
+  text-align: center;
+  white-space: nowrap;
   font-size: 0.76rem;
   font-weight: 800;
   text-transform: uppercase;
@@ -365,6 +368,7 @@ button:disabled { background: var(--button-disabled); color: var(--muted); curso
   min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
   background: rgba(16, 32, 48, 0.86);
   border: 3px solid #111b29;
   border-radius: 16px;
@@ -410,6 +414,61 @@ button:disabled { background: var(--button-disabled); color: var(--muted); curso
 .details .info { color: var(--accent); margin: 0.15em 0; font-size: 0.94rem; font-weight: 600; }
 .details .description { margin: 0.35em 0 0; color: #e2eef5; line-height: 1.4; }
 .details .error-text { color: var(--error); white-space: pre-wrap; }
+
+.factor-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  width: min(980px, 100%);
+  margin-top: 14px;
+  padding: 10px 16px;
+  background: rgba(16, 32, 48, 0.86);
+  border: 3px solid #111b29;
+  border-radius: 14px;
+  box-shadow: 0 5px 0 rgba(9, 16, 26, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.factor-label {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #cfe4f5;
+  white-space: nowrap;
+}
+.factor-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.factor-btn {
+  min-width: 54px;
+  padding: 6px 12px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  border-radius: 999px;
+  background: #233e56;
+  color: var(--cream);
+  border: 2.5px solid #111b29;
+  box-shadow: 0 3px 0 #111b29;
+  transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+.factor-btn:hover:not(:disabled) {
+  background: #2d5170;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 #111b29;
+}
+.factor-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #111b29;
+}
+.factor-btn.selected {
+  background: linear-gradient(180deg, #ffe26a 0%, #f5b933 100%);
+  color: #182330;
+  box-shadow: 0 3px 0 #111b29, inset 0 1.5px 0 rgba(255, 255, 255, 0.55);
+}
 
 .menu-buttons {
   display: flex;

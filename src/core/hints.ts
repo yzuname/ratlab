@@ -6,12 +6,26 @@ import {
 } from './maze.ts';
 import { distanceToExit } from './pathfinding.ts';
 
+/** Доступные цифры для прицельной тренировки таблицы умножения. */
+export const TRAINING_FACTORS = [2, 3, 4, 5, 6, 7, 8, 9] as const;
+export type TrainingFactor = (typeof TRAINING_FACTORS)[number];
+
+/** Разобрать цифру тренировки (2–9) из строки или числа; некорректное значение → undefined («Все»). */
+export function parseTrainingFactor(raw: unknown): TrainingFactor | undefined {
+  if (raw === null || raw === undefined || raw === '') return undefined;
+  const n = Number(raw);
+  return TRAINING_FACTORS.includes(n as TrainingFactor) ? (n as TrainingFactor) : undefined;
+}
+
 /** Пример: выражение без знака равенства («7 × 8»), правильный ответ и неправильные варианты. */
 export interface MathTask {
   expr: string;
   answer: number;
   wrong: number[];
 }
+
+/** Генератор очередного примера с wrongCount неправильными вариантами. */
+export type TaskSource = (wrongCount: number) => MathTask;
 
 const shuffle = <T>(items: T[], rand: () => number): T[] => {
   for (let i = items.length - 1; i > 0; i--) {
@@ -21,10 +35,8 @@ const shuffle = <T>(items: T[], rand: () => number): T[] => {
   return items;
 };
 
-/** Пример из таблицы умножения и wrongCount правдоподобных неправильных ответов. */
-export function makeTask(rand: () => number, wrongCount: number): MathTask {
-  const a = 2 + Math.floor(rand() * 8);
-  const b = 2 + Math.floor(rand() * 8);
+/** Собрать MathTask для заданной пары множителей a и b. */
+function taskFromPair(a: number, b: number, rand: () => number, wrongCount: number): MathTask {
   const answer = a * b;
   // Соседние строки и столбцы таблицы, промах на единицу, сумма вместо произведения.
   const candidates = [
@@ -36,6 +48,63 @@ export function makeTask(rand: () => number, wrongCount: number): MathTask {
     if (!wrong.includes(answer + extra)) wrong.push(answer + extra);
   }
   return { expr: `${a} × ${b}`, answer, wrong: wrong.slice(0, wrongCount) };
+}
+
+/** Пример из таблицы умножения и wrongCount правдоподобных неправильных ответов. factor фиксирует один из множителей. */
+export function makeTask(rand: () => number, wrongCount: number, factor?: TrainingFactor): MathTask {
+  let a: number;
+  let b: number;
+  if (factor === undefined) {
+    a = 2 + Math.floor(rand() * 8);
+    b = 2 + Math.floor(rand() * 8);
+  } else {
+    const other = 2 + Math.floor(rand() * 8);
+    if (rand() < 0.5) {
+      a = factor;
+      b = other;
+    } else {
+      a = other;
+      b = factor;
+    }
+  }
+  return taskFromPair(a, b, rand, wrongCount);
+}
+
+const pairKey = (a: number, b: number): string => (a <= b ? `${a}×${b}` : `${b}×${a}`);
+
+/**
+ * Колода примеров без повторений (shuffle bag): выдаёт все уникальные пары таблицы по одному разу,
+ * затем тасует заново без совпадения на стыке. В режиме factor — все 8 пар с выбранной цифрой,
+ * в режиме «Все» — все 36 уникальных пар (2 ≤ a ≤ b ≤ 9) со случайным порядком множителей.
+ */
+export function createTaskDeck(rand: () => number, factor?: TrainingFactor): TaskSource {
+  const pool: [number, number][] = [];
+  if (factor !== undefined) {
+    for (const other of TRAINING_FACTORS) pool.push([factor, other]);
+  } else {
+    for (let i = 0; i < TRAINING_FACTORS.length; i++) {
+      for (let j = i; j < TRAINING_FACTORS.length; j++) {
+        pool.push([TRAINING_FACTORS[i], TRAINING_FACTORS[j]]);
+      }
+    }
+  }
+
+  let bag: [number, number][] = [];
+  let lastKey = '';
+
+  return (wrongCount: number): MathTask => {
+    if (bag.length === 0) {
+      bag = shuffle([...pool], rand);
+      const top = bag.length - 1;
+      if (top > 0 && pairKey(bag[top][0], bag[top][1]) === lastKey) {
+        [bag[top], bag[0]] = [bag[0], bag[top]];
+      }
+    }
+    const [x, y] = bag.pop()!;
+    lastKey = pairKey(x, y);
+    const swap = x !== y && rand() < 0.5;
+    return taskFromPair(swap ? y : x, swap ? x : y, rand, wrongCount);
+  };
 }
 
 /** Проход: из клетки from в сторону direction. */
@@ -73,10 +142,14 @@ export interface PlazaHint {
 }
 
 /** Проход, ближайший к выходу, получает правильный ответ, остальные — неправильные. */
-function labelWays(ways: Way[], dist: (c: Cell) => number, rand: () => number): { task: MathTask; arrows: HintArrow[] } {
+function labelWays(
+  ways: Way[],
+  dist: (c: Cell) => number,
+  nextTask: TaskSource,
+): { task: MathTask; arrows: HintArrow[] } {
   const ahead = (w: Way) => dist(addCells(w.from, w.direction));
   const best = ways.reduce((a, b) => (ahead(b) < ahead(a) ? b : a));
-  const task = makeTask(rand, ways.length - 1);
+  const task = nextTask(ways.length - 1);
   let w = 0;
   const arrows = ways.map((way) => (way === best
     ? { ...way, label: task.answer, correct: true }
@@ -122,12 +195,16 @@ export function hintWalls(maze: Maze): Set<string> {
   return keys;
 }
 
-export function createJunctionHints(maze: Maze, rand: () => number): JunctionHint[] {
+export function createJunctionHints(
+  maze: Maze,
+  rand: () => number,
+  nextTask: TaskSource = createTaskDeck(rand),
+): JunctionHint[] {
   const dist = distanceToExit(maze);
   return findJunctions(maze).map((c) => {
     const ways = openDirections(maze, c).map((direction) => ({ from: c, direction }));
     const wall = chooseWall(maze, c);
-    return { cell: c, facing: wall ?? NORTH, onStand: wall === undefined, ...labelWays(ways, dist, rand) };
+    return { cell: c, facing: wall ?? NORTH, onStand: wall === undefined, ...labelWays(ways, dist, nextTask) };
   });
 }
 
@@ -211,9 +288,13 @@ export function findPlazaStands(maze: Maze): PlazaStand[] {
   return result;
 }
 
-export function createPlazaHints(maze: Maze, rand: () => number): PlazaHint[] {
+export function createPlazaHints(
+  maze: Maze,
+  rand: () => number,
+  nextTask: TaskSource = createTaskDeck(rand),
+): PlazaHint[] {
   const dist = distanceToExit(maze);
-  return findPlazaStands(maze).map(({ ways, ...place }) => ({ ...place, ...labelWays(ways, dist, rand) }));
+  return findPlazaStands(maze).map(({ ways, ...place }) => ({ ...place, ...labelWays(ways, dist, nextTask) }));
 }
 
 /** Направление по схеме → направление на карточке для читающего, смотрящего на facing: x — вправо, y — вниз (назад). */

@@ -1,7 +1,7 @@
 // Раздвижные двери с кодовым замком (пример на умножение): общая логика замка
 // для шлюза-выхода и дверец труб, а также двери на выходах лабиринта.
 
-import { makeTask, type MathTask } from './hints.ts';
+import { createTaskDeck, type MathTask, type TaskSource } from './hints.ts';
 import type { Cell, Maze } from './maze.ts';
 
 export type DoorState = 'locked' | 'opening' | 'open';
@@ -134,8 +134,13 @@ export function doorInnerFace(maze: Maze, exit: Cell, tileSize: number): DoorFac
   };
 }
 
-export function createExitDoors(maze: Maze, rand: () => number, tileSize: number): ExitDoor[] {
+export function createExitDoors(
+  maze: Maze,
+  rand: () => number,
+  tileSize: number,
+  nextTask: TaskSource = createTaskDeck(rand),
+): ExitDoor[] {
   return maze.exits.map((exit) => ({
-    kind: 'exit', cell: exit, ...newLock(makeTask(rand, 0), doorInnerFace(maze, exit, tileSize)),
+    kind: 'exit', cell: exit, ...newLock(nextTask(0), doorInnerFace(maze, exit, tileSize)),
   }));
 }

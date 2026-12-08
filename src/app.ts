@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 
+import type { TrainingFactor } from './core/hints.ts';
 import type { Maze } from './core/maze.ts';
 import { FIELD_OF_VIEW, LAB_FOG } from './game/config.ts';
 import { Sounds } from './game/sounds.ts';
@@ -15,13 +16,14 @@ import { MainMenu } from './ui/menu.ts';
 
 type State = 'menu' | 'loading' | 'playing' | 'paused' | 'won';
 
-/** Параметры отладки из адреса страницы: ?maze=03-korolevskiy&at=23,19,90,0&autowalk&speed=1000000&seed=42 */
+/** Параметры отладки из адреса страницы: ?maze=03-korolevskiy&at=23,19,90,0&autowalk&speed=1000000&seed=42&factor=7 */
 export interface DebugOptions {
   maze?: string;
   at?: number[];
   autowalk: boolean;
   speed: number;
   seed?: number;
+  factor?: TrainingFactor;
 }
 
 export class App {
@@ -60,7 +62,7 @@ export class App {
     this.scene.fog = new THREE.FogExp2(labAir, 0.0045);
 
     this.input = new Input(canvas);
-    this.menu = new MainMenu(entries, (maze) => this.startMaze(maze, true));
+    this.menu = new MainMenu(entries, (maze, factor) => this.startMaze(maze, true, factor), debug.factor);
     root.append(canvas, this.hud.root, this.overlay.root, this.menu.root, this.loading);
 
     const { signal } = this.controller;
@@ -83,7 +85,7 @@ export class App {
 
     const start = debug.maze ? entries.find((e) => e.id === debug.maze)?.maze : undefined;
     if (start) {
-      this.startMaze(start, false);
+      this.startMaze(start, false, debug.factor);
     } else {
       this.menu.show();
       // Прогреваем процедурные текстуры в фоне, не задерживая первый показ главного меню.
@@ -140,7 +142,7 @@ export class App {
   }
 
   // --- состояния -------------------------------------------------------------------
-  private startMaze(maze: Maze, userGesture: boolean): void {
+  private startMaze(maze: Maze, userGesture: boolean, factor?: TrainingFactor): void {
     const token = ++this.loadToken;
     this.clearSession();
     this.menu.hide();
@@ -164,12 +166,13 @@ export class App {
         speed: this.debug.speed,
         seed: this.debug.seed,
         deterministic: this.debugRun,
+        factor,
       });
       this.session = session;
       this.scene.add(session.world.group);
       this.state = 'playing';
       this.loading.classList.add('hidden');
-      this.hud.show(maze.name);
+      this.hud.show(factor ? `${maze.name} · ×${factor}` : maze.name);
       this.renderer.domElement.focus();
     };
 
@@ -187,13 +190,15 @@ export class App {
     this.input.unlock();
     this.input.clear();
     this.hud.hideHints();
-    this.overlay.show('Пауза', [`${this.session.maze.name} · ${formatTime(this.session.elapsed)}`], [
+    const { maze, factor, elapsed } = this.session;
+    const tag = factor ? ` · таблица ×${factor}` : '';
+    this.overlay.show('Пауза', [`${maze.name}${tag} · ${formatTime(elapsed)}`], [
       ['Продолжить', () => this.resume()],
       [`Усы на экране: ${this.hud.whiskersEnabled ? 'вкл' : 'выкл'}`, () => {
         this.hud.toggleWhiskers();
         this.pause();
       }],
-      ['Начать заново', () => this.startMaze(this.session!.maze, true)],
+      ['Начать заново', () => this.startMaze(maze, true, factor)],
       ['В меню', () => this.toMenu()],
     ]);
   }
@@ -211,13 +216,15 @@ export class App {
     this.input.unlock();
     this.input.clear();
     this.hud.hideHints();
+    const { maze, factor, elapsed } = this.session;
     const walked = this.session.walkedDistanceMeters();
     const shortest = this.session.shortestDistanceMeters();
+    const tag = factor ? ` · таблица ×${factor}` : '';
     this.overlay.show('Испытание пройдено!', [
-      `Шлюз открыт — сыр твой! Время: ${formatTime(this.session.elapsed)}`,
+      `Шлюз открыт — сыр твой! Время: ${formatTime(elapsed)}${tag}`,
       `Пройдено: ${walked.toFixed(1)} м (кратчайший путь ≈ ${shortest.toFixed(1)} м)`,
     ], [
-      ['Пройти ещё раз', () => this.startMaze(this.session!.maze, true)],
+      ['Пройти ещё раз', () => this.startMaze(maze, true, factor)],
       ['Выбрать другой стенд', () => this.toMenu()],
     ]);
     if (this.session.autopilot) {

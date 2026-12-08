@@ -1,6 +1,7 @@
 import './ui/styles.css';
 
 import { App } from './app.ts';
+import { parseTrainingFactor } from './core/hints.ts';
 import { builtinMazes } from './mazes.ts';
 
 const params = new URLSearchParams(location.search);
@@ -13,4 +14,5 @@ new App(document.getElementById('app')!, builtinMazes(), {
   autowalk: params.has('autowalk'),
   speed: Math.max(1, Number(params.get('speed') ?? 1)),
   seed,
+  factor: parseTrainingFactor(params.get('factor')),
 });

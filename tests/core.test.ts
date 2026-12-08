@@ -10,8 +10,8 @@ import {
 } from '../src/core/doors.ts';
 import { formatMaze, generateMaze } from '../src/core/generator.ts';
 import {
-  chooseWall, createJunctionHints, createPlazaHints, findJunctions, findPlazas, hintWalls, makeTask, startFacing,
-  wallKey,
+  TRAINING_FACTORS, chooseWall, createJunctionHints, createPlazaHints, createTaskDeck, findJunctions, findPlazas,
+  hintWalls, makeTask, parseTrainingFactor, startFacing, wallKey,
 } from '../src/core/hints.ts';
 import { EAST, EXIT, NORTH, addCells, cell, cellKey, type Maze } from '../src/core/maze.ts';
 import { MazeFormatError, loadMazeFromBytes, parseMaze } from '../src/core/parser.ts';
@@ -91,6 +91,7 @@ describe('формат файлов', () => {
     for (const f of bundled()) expect(shortestPathLength(loadBundled(f))).toBeDefined();
     expect(shortestPathLength(loadBundled('01-rozariy.txt'))).toBe(103);
     expect(shortestPathLength(loadBundled('02-tisovaya-alleya.txt'))).toBe(89);
+    expect(shortestPathLength(loadBundled('02b-hatfield.txt'))).toBe(166);
     expect(shortestPathLength(loadBundled('03-korolevskiy.txt'))).toBe(275);
   });
 });
@@ -196,6 +197,113 @@ describe('подсказки', () => {
       expect(new Set(t.wrong).size).toBe(3);
       for (const v of t.wrong) expect(v).toBeGreaterThan(0);
     }
+  });
+
+  it('тренировка конкретной цифры фиксирует один из множителей во всех примерах', () => {
+    for (const f of TRAINING_FACTORS) {
+      expect(parseTrainingFactor(f)).toBe(f);
+      expect(parseTrainingFactor(String(f))).toBe(f);
+    }
+    for (const bad of [null, undefined, '', '0', '1', '10', '3.5', 'abc', -5]) {
+      expect(parseTrainingFactor(bad)).toBeUndefined();
+    }
+
+    const rand = seededRandom(17);
+    for (const factor of TRAINING_FACTORS) {
+      let leftCount = 0;
+      let rightCount = 0;
+      for (let i = 0; i < 80; i++) {
+        const t = makeTask(rand, 3, factor);
+        const [a, b] = t.expr.split(' × ').map(Number);
+        expect(a === factor || b === factor).toBe(true);
+        expect(a).toBeGreaterThanOrEqual(2);
+        expect(a).toBeLessThanOrEqual(9);
+        expect(b).toBeGreaterThanOrEqual(2);
+        expect(b).toBeLessThanOrEqual(9);
+        expect(t.answer).toBe(a * b);
+        expect(t.wrong).toHaveLength(3);
+        expect(t.wrong).not.toContain(t.answer);
+        expect(new Set(t.wrong).size).toBe(3);
+        if (a === factor && b !== factor) leftCount++;
+        if (b === factor && a !== factor) rightCount++;
+      }
+      expect(leftCount).toBeGreaterThan(0);
+      expect(rightCount).toBeGreaterThan(0);
+    }
+
+    // Сквозная проверка: общая колода на развилки, ангар, шлюзы и трубы даёт равномерное покрытие ×7
+    const m = loadBundled('02b-hatfield.txt');
+    const r = seededRandom(23);
+    const deck7 = createTaskDeck(r, 7);
+    const allTasks = [
+      ...createJunctionHints(m, r, deck7).map((h) => h.task),
+      ...createPlazaHints(m, r, deck7).map((h) => h.task),
+      ...createExitDoors(m, r, 2, deck7).map((d) => d.task),
+      ...createTubeDoors(m, findWallMaps(m), r, 2, deck7).map((d) => d.task),
+    ];
+    expect(allTasks.length).toBeGreaterThan(25);
+    const seenOther = new Map<number, number>();
+    for (const t of allTasks) {
+      const [a, b] = t.expr.split(' × ').map(Number);
+      expect(a === 7 || b === 7).toBe(true);
+      expect(t.answer).toBe(a * b);
+      const other = a === 7 ? b : a;
+      seenOther.set(other, (seenOther.get(other) ?? 0) + 1);
+    }
+    expect(seenOther.size).toBe(TRAINING_FACTORS.length);
+    const counts = [...seenOther.values()];
+    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+  });
+
+  it('колода примеров не повторяет пары до исчерпания и не допускает дублей подряд', () => {
+    const keyOf = (expr: string) => {
+      const [a, b] = expr.split(' × ').map(Number);
+      return a <= b ? `${a}×${b}` : `${b}×${a}`;
+    };
+
+    // Полная таблица: 36 уникальных пар без повторов в каждом круге и без совпадений на стыке
+    const full = createTaskDeck(seededRandom(31));
+    let prev = '';
+    for (let round = 0; round < 5; round++) {
+      const seen = new Set<string>();
+      for (let i = 0; i < 36; i++) {
+        const k = keyOf(full(2).expr);
+        expect(k).not.toBe(prev);
+        expect(seen.has(k)).toBe(false);
+        seen.add(k);
+        prev = k;
+      }
+      expect(seen.size).toBe(36);
+    }
+
+    // Режим одной цифры: все 8 пар в каждом круге и ноль дублей подряд
+    for (const factor of TRAINING_FACTORS) {
+      const deck = createTaskDeck(seededRandom(100 + factor), factor);
+      let prevKey = '';
+      for (let round = 0; round < 10; round++) {
+        const seen = new Set<string>();
+        for (let i = 0; i < 8; i++) {
+          const k = keyOf(deck(2).expr);
+          expect(k).not.toBe(prevKey);
+          expect(seen.has(k)).toBe(false);
+          seen.add(k);
+          prevKey = k;
+        }
+        expect(seen.size).toBe(8);
+      }
+    }
+
+    // В «Хетфилд-1840» в режиме «Все» все примеры во всём лабиринте уникальны
+    const m = loadBundled('02b-hatfield.txt');
+    const r = seededRandom(42);
+    const deckAll = createTaskDeck(r);
+    const tasks = [
+      ...createJunctionHints(m, r, deckAll).map((h) => h.task),
+      ...createPlazaHints(m, r, deckAll).map((h) => h.task),
+      ...createExitDoors(m, r, 2, deckAll).map((d) => d.task),
+      ...createTubeDoors(m, findWallMaps(m), r, 2, deckAll).map((d) => d.task),
+    ];
+    expect(new Set(tasks.map((t) => keyOf(t.expr))).size).toBe(tasks.length);
   });
 
   it('в каждом лабиринте правильные стрелки ведут к выходу', () => {

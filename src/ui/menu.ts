@@ -1,6 +1,7 @@
 // Главное меню: космический фон, крыса-безумный учёный с репликами, список стендов,
 // превью схемы и запуск. Свой лабиринт — кнопкой или перетаскиванием .txt.
 
+import { TRAINING_FACTORS, parseTrainingFactor, type TrainingFactor } from '../core/hints.ts';
 import { EXIT, START, WALL, type Maze } from '../core/maze.ts';
 import { shortestPathLength } from '../core/pathfinding.ts';
 import { TILE_METERS } from '../game/config.ts';
@@ -39,7 +40,25 @@ const RAT_PHRASES: Record<Level, string> = {
 function ratPhrase(entry: MazeEntry | undefined): string {
   if (!entry) return 'Закидывай схему — проверим, кто тут гений!';
   if (!entry.maze) return 'Чертёж битый! Тащи нормальную карту отсека!';
+  if (entry.id === '02b-hatfield') return 'Хетфилд-1840? Британская классика — но против моих труб не устоит!';
   return RAT_PHRASES[difficultyLevel(entry.maze.difficulty)];
+}
+
+const FACTOR_STORAGE_KEY = 'ratlab.factor';
+
+function loadSavedFactor(): TrainingFactor | undefined {
+  try {
+    return parseTrainingFactor(localStorage.getItem(FACTOR_STORAGE_KEY));
+  } catch {
+    return undefined;
+  }
+}
+
+function saveFactor(factor: TrainingFactor | undefined): void {
+  try {
+    if (factor === undefined) localStorage.removeItem(FACTOR_STORAGE_KEY);
+    else localStorage.setItem(FACTOR_STORAGE_KEY, String(factor));
+  } catch { /* приватный режим или запрет хранилища */ }
 }
 
 export class MainMenu {
@@ -47,15 +66,22 @@ export class MainMenu {
   private readonly entries: MazeEntry[];
   private readonly controller = new AbortController();
   private selected = 0;
+  private factor: TrainingFactor | undefined;
   private readonly list = el('div', { className: 'maze-list' });
   private readonly details = el('div', { className: 'details' });
+  private readonly factorButtons = el('div', { className: 'factor-buttons' });
   private readonly speech = el('div', { className: 'rat-speech' });
   private readonly startButton: HTMLButtonElement;
-  private readonly onStart: (maze: Maze) => void;
+  private readonly onStart: (maze: Maze, factor?: TrainingFactor) => void;
 
-  constructor(entries: MazeEntry[], onStart: (maze: Maze) => void) {
+  constructor(
+    entries: MazeEntry[],
+    onStart: (maze: Maze, factor?: TrainingFactor) => void,
+    initialFactor?: TrainingFactor,
+  ) {
     this.entries = [...entries];
     this.onStart = onStart;
+    this.factor = initialFactor ?? loadSavedFactor();
     const fileInput = el('input');
     fileInput.type = 'file';
     fileInput.accept = '.txt,text/plain';
@@ -75,11 +101,17 @@ export class MainMenu {
       ),
     );
 
+    const factorBar = el('div', { className: 'factor-bar' },
+      el('span', { className: 'factor-label', text: 'Таблица умножения:' }),
+      this.factorButtons,
+    );
+
     this.startButton = el('button', { className: 'start', text: 'Погнали за сыром!', onClick: () => this.start() });
     this.root = el('div', { className: 'menu' },
       art('space-backdrop', spaceSvg),
       hero,
       el('div', { className: 'menu-body' }, this.list, this.details),
+      factorBar,
       el('div', { className: 'menu-buttons' },
         el('button', { className: 'secondary', text: 'Открыть файл…', onClick: () => fileInput.click() }),
         this.startButton),
@@ -88,6 +120,7 @@ export class MainMenu {
     );
     this.setupDragAndDrop();
     window.addEventListener('keydown', (e) => this.onKey(e), { signal: this.controller.signal });
+    this.renderFactors();
     this.render();
   }
 
@@ -102,7 +135,25 @@ export class MainMenu {
 
   private start(): void {
     const maze = this.entries[this.selected]?.maze;
-    if (maze) this.onStart(maze);
+    if (maze) this.onStart(maze, this.factor);
+  }
+
+  private renderFactors(): void {
+    const options: readonly (TrainingFactor | undefined)[] = [undefined, ...TRAINING_FACTORS];
+    this.factorButtons.replaceChildren(...options.map((value) => {
+      const active = this.factor === value;
+      const b = el('button', {
+        className: active ? 'factor-btn selected' : 'factor-btn',
+        text: value === undefined ? 'Все' : `×${value}`,
+        onClick: () => {
+          this.factor = value;
+          saveFactor(value);
+          this.renderFactors();
+        },
+      });
+      b.setAttribute('aria-pressed', String(active));
+      return b;
+    }));
   }
 
   private onKey(e: KeyboardEvent): void {

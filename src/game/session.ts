@@ -3,6 +3,7 @@
 import type * as THREE from 'three';
 
 import { backspaceLock, hudDoorNear, lockedDoorNear, submitLock, typeLockDigit, unlockLock } from '../core/doors.ts';
+import type { TrainingFactor } from '../core/hints.ts';
 import type { Maze } from '../core/maze.ts';
 import { shortestPathLength } from '../core/pathfinding.ts';
 import { hashString, seededRandom } from '../core/random.ts';
@@ -22,10 +23,12 @@ export interface SessionOptions {
   speed?: number;
   seed?: number;
   deterministic?: boolean;
+  factor?: TrainingFactor;
 }
 
 export class GameSession {
   readonly maze: Maze;
+  readonly factor: TrainingFactor | undefined;
   readonly world: LabWorld;
   readonly player: Player;
   readonly autopilot: AutoPilot | undefined;
@@ -36,6 +39,7 @@ export class GameSession {
 
   constructor(maze: Maze, res: SharedResources, sounds?: Sounds, options: SessionOptions = {}) {
     this.maze = maze;
+    this.factor = options.factor;
     this.sounds = sounds;
     this.speed = Math.max(1, options.speed ?? 1);
     const rand = options.seed !== undefined
@@ -44,7 +48,7 @@ export class GameSession {
         ? seededRandom(hashString(maze.source ?? maze.name))
         : Math.random;
 
-    this.world = new LabWorld(maze, res, rand);
+    this.world = new LabWorld(maze, res, rand, options.factor);
     this.player = new Player(this.world, sounds);
 
     const at = options.at;

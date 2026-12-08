@@ -2,7 +2,7 @@
 // на стене и пролёт по пластиковой трубе вперёд по кратчайшему маршруту.
 
 import { isPassable, newLock, type CodeLock, type DoorFace, type ExitDoor } from './doors.ts';
-import { findPlazas, hintWalls, makeTask, wallKey } from './hints.ts';
+import { createTaskDeck, findPlazas, hintWalls, wallKey, type TaskSource } from './hints.ts';
 import { DIRECTIONS, EXIT, addCells, cellKey, sameCell, subCells, type Cell, type Maze } from './maze.ts';
 import { shortestPath } from './pathfinding.ts';
 import type { WallMapSpot } from './wallMaps.ts';
@@ -149,9 +149,10 @@ export function createTubeDoors(
   wallMaps: readonly WallMapSpot[],
   rand: () => number,
   tileSize: number,
+  nextTask: TaskSource = createTaskDeck(rand),
 ): TubeDoor[] {
   return findTubes(maze, wallMaps).map((spec) => ({
-    kind: 'tube', ...spec, ...newLock(makeTask(rand, 0), tubeWallFace(spec, tileSize)),
+    kind: 'tube', ...spec, ...newLock(nextTask(0), tubeWallFace(spec, tileSize)),
   }));
 }
 

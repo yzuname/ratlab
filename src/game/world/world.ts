@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import type { Circle } from '../../core/collision.ts';
 import { createExitDoors, isPassable, updateLock, type ExitDoor } from '../../core/doors.ts';
-import { startFacing } from '../../core/hints.ts';
+import { createTaskDeck, startFacing, type TrainingFactor } from '../../core/hints.ts';
 import type { Maze } from '../../core/maze.ts';
 import { createTubeDoors, type Door, type TubeDoor } from '../../core/tubes.ts';
 import { findWallMaps } from '../../core/wallMaps.ts';
@@ -81,17 +81,18 @@ export class LabWorld {
   private readonly tubeVisual: TubeDoorsVisual;
   private readonly lighting: LabLighting;
 
-  /** rand задаёт примеры на карточках и дверях. */
-  constructor(maze: Maze, res: SharedResources, rand: () => number) {
+  /** rand задаёт примеры на карточках и дверях; factor ограничивает таблицу умножения одной цифрой. */
+  constructor(maze: Maze, res: SharedResources, rand: () => number, factor?: TrainingFactor) {
     this.maze = maze;
     this.shared = res.materials;
 
     const cardboard = buildCardboardWalls(maze);
-    const hints = buildHints(maze, res.stand, res.anisotropy, rand);
+    const nextTask = createTaskDeck(rand, factor);
+    const hints = buildHints(maze, res.stand, res.anisotropy, rand, nextTask);
     const mapSpots = findWallMaps(maze);
     this.stands = hints.stands;
-    this.exitDoors = createExitDoors(maze, rand, T);
-    this.tubeDoors = createTubeDoors(maze, mapSpots, rand, T);
+    this.exitDoors = createExitDoors(maze, rand, T, nextTask);
+    this.tubeDoors = createTubeDoors(maze, mapSpots, rand, T, nextTask);
     this.doors = [...this.exitDoors, ...this.tubeDoors];
     this.exitVisual = new ExitDoorsVisual(this.exitDoors, res.anisotropy);
     this.tubeVisual = new TubeDoorsVisual(this.tubeDoors, res.anisotropy);
