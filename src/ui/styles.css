@@ -3,7 +3,7 @@
   --muted: #a9bfcf;
   --accent: #63d8e8;
   --error: #ff9e85;
-  --bg: #15202b;
+  --bg: #0e1c30;
   --panel: rgba(18, 30, 42, 0.92);
   --button: #2a4359;
   --button-hover: #385a78;
@@ -21,6 +21,13 @@ html, body {
   overflow: hidden;
   overscroll-behavior: none;
   background: var(--bg);
+}
+
+/* iOS standalone WebApp: убираем нижний «chin gap» при viewport-fit=cover */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html, body {
+    height: 100vh;
+  }
 }
 
 #app {
@@ -840,6 +847,15 @@ button:disabled { background: var(--button-disabled); color: var(--muted); curso
     gap: 6px;
   }
   .card-body .description { font-size: 0.82rem; line-height: 1.28; -webkit-line-clamp: 3; }
+}
+
+@media (display-mode: standalone) and (max-width: 720px) and (min-height: 521px) {
+  .menu {
+    padding-top: calc(env(safe-area-inset-top) + 28px);
+  }
+  .hud-top {
+    top: calc(env(safe-area-inset-top) + 24px);
+  }
 }
 
 /* --- компактный ландшафт (телефон горизонтально) -------------------------- */
