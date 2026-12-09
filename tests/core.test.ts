@@ -38,11 +38,12 @@ const tubesOf = (m: Maze) => findTubes(m, findWallMaps(m));
 describe('формат файлов', () => {
   it('разбирает хороший файл', () => {
     const m = parseMaze(
-      '; комментарий\nname: Тест\ndifficulty: лёгкий\n---\n#####\n#S..#\n### #\n#   E\n#####\n---\n' +
+      '; комментарий\nname: Тест\ndifficulty: лёгкий\nspeech: Погнали за сыром!\n---\n#####\n#S..#\n### #\n#   E\n#####\n---\n' +
         'заметки после схемы игнорируются: ### S E\n',
     );
     expect(m.name).toBe('Тест');
     expect(m.difficulty).toBe('лёгкий');
+    expect(m.speech).toBe('Погнали за сыром!');
     expect([m.width, m.height]).toEqual([5, 5]);
     expect(m.start).toEqual(cell(1, 1));
     expect(m.exits).toEqual([cell(4, 3)]);
@@ -97,10 +98,10 @@ describe('формат файлов', () => {
   it('все лабиринты из папки mazes корректны и совпадают с эталоном длин путей', () => {
     expect(bundled().length).toBeGreaterThanOrEqual(3);
     for (const f of bundled()) expect(shortestPathLength(loadBundled(f))).toBeDefined();
-    expect(shortestPathLength(loadBundled('01-rozariy.txt'))).toBe(103);
-    expect(shortestPathLength(loadBundled('02-tisovaya-alleya.txt'))).toBe(89);
-    expect(shortestPathLength(loadBundled('02b-hatfield.txt'))).toBe(166);
-    expect(shortestPathLength(loadBundled('03-korolevskiy.txt'))).toBe(275);
+    expect(shortestPathLength(loadBundled('01-airlock.txt'))).toBe(103);
+    expect(shortestPathLength(loadBundled('02-orbit.txt'))).toBe(89);
+    expect(shortestPathLength(loadBundled('03-hatfield.txt'))).toBe(166);
+    expect(shortestPathLength(loadBundled('04-gamma.txt'))).toBe(275);
   });
 });
 
@@ -133,8 +134,8 @@ describe('генератор', () => {
   });
 
   it('хэш строки детерминирован', () => {
-    expect(hashString('01-rozariy.txt')).toBe(hashString('01-rozariy.txt'));
-    expect(hashString('01-rozariy.txt')).not.toBe(hashString('02-tisovaya-alleya.txt'));
+    expect(hashString('01-airlock.txt')).toBe(hashString('01-airlock.txt'));
+    expect(hashString('01-airlock.txt')).not.toBe(hashString('02-orbit.txt'));
   });
 });
 
@@ -240,7 +241,7 @@ describe('подсказки', () => {
     }
 
     // Сквозная проверка: общая колода на развилки, ангар, шлюзы и трубы даёт равномерное покрытие ×7
-    const m = loadBundled('02b-hatfield.txt');
+    const m = loadBundled('03-hatfield.txt');
     const r = seededRandom(23);
     const deck7 = createTaskDeck(r, 7);
     const allTasks = [
@@ -302,7 +303,7 @@ describe('подсказки', () => {
     }
 
     // В «Хетфилд-1840» в режиме «Все» все примеры во всём лабиринте уникальны
-    const m = loadBundled('02b-hatfield.txt');
+    const m = loadBundled('03-hatfield.txt');
     const r = seededRandom(42);
     const deckAll = createTaskDeck(r);
     const tasks = [
@@ -330,7 +331,7 @@ describe('подсказки', () => {
   });
 
   it('старт в ангаре — план ангара прямо перед игроком', () => {
-    const m = loadBundled('03-korolevskiy.txt');
+    const m = loadBundled('04-gamma.txt');
     const plazas = findPlazas(m);
     expect(plazas).toHaveLength(1);
     expect(plazas[0]).toHaveLength(25);   // ангар 5x5 вокруг старта
@@ -346,8 +347,8 @@ describe('подсказки', () => {
     expect(correct[0].label).toBe(h.task.answer);
     expect(dist(addCells(correct[0].from, correct[0].direction))).toBe(best);
     expect(new Set(h.arrows.map((e) => e.label)).size).toBe(5);
-    expect(findPlazas(loadBundled('01-rozariy.txt'))).toHaveLength(0);
-    expect(findPlazas(loadBundled('02-tisovaya-alleya.txt'))).toHaveLength(0);
+    expect(findPlazas(loadBundled('01-airlock.txt'))).toHaveLength(0);
+    expect(findPlazas(loadBundled('02-orbit.txt'))).toHaveLength(0);
   });
 });
 
@@ -491,7 +492,7 @@ describe('трубы ускоренного прохода', () => {
   });
 
   it('дверца отпирается кодом, пролёт начинается только у открытого входа', () => {
-    const m = loadBundled('01-rozariy.txt');
+    const m = loadBundled('01-airlock.txt');
     const doors = createTubeDoors(m, findWallMaps(m), seededRandom(11), 2);
     const [tube] = doors;
     const nearX = tube.face.x + tube.face.nx * 0.5;

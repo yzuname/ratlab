@@ -1,5 +1,6 @@
-// Главное меню: космический фон, крыса-безумный учёный с репликами, список стендов,
-// превью схемы и запуск. Свой лабиринт — кнопкой или перетаскиванием .txt.
+// Главное меню: космический фон, крыса-безумный учёный с репликами,
+// карусель карточек-чертежей, выбор таблицы умножения и запуск.
+// Свой лабиринт — кнопкой или перетаскиванием .txt.
 
 import { TRAINING_FACTORS, parseTrainingFactor, type TrainingFactor } from '../core/hints.ts';
 import { EXIT, START, WALL, type Maze } from '../core/maze.ts';
@@ -30,18 +31,17 @@ function difficultyLevel(difficulty: string): Level {
 }
 
 const RAT_PHRASES: Record<Level, string> = {
-  easy: 'Шлюз-01? Пф, пятиминутное приключение! Заходим и выходим — за сыром!',
-  mid: 'Кольца на орбите? Ха! Через мои трубы срежем пол-корабля!',
-  hard: 'Звездолёт «Гамма»! Врубай мозги — сыр сам себя не украдёт!',
+  easy: 'Разминка для моих усов! Забежим на минутку, и сыр наш!',
+  mid: 'Вот это уже интересно! Картон, трубы и таблица умножения. Погнали!',
+  hard: 'Вот это масштаб! Только гениальная крыса выйдет отсюда с сыром!',
   custom: 'Картон, наука и космический сыр — идеальный план!',
 };
 
-/** Реплика крысы-учёного про выбранный стенд. */
+/** Реплика крысы-учёного про выбранный стенд: поле speech из файла или фраза по сложности. */
 function ratPhrase(entry: MazeEntry | undefined): string {
   if (!entry) return 'Закидывай схему — проверим, кто тут гений!';
   if (!entry.maze) return 'Чертёж битый! Тащи нормальную карту отсека!';
-  if (entry.id === '02b-hatfield') return 'Хетфилд-1840? Британская классика — но против моих труб не устоит!';
-  return RAT_PHRASES[difficultyLevel(entry.maze.difficulty)];
+  return entry.maze.speech || RAT_PHRASES[difficultyLevel(entry.maze.difficulty)];
 }
 
 const FACTOR_STORAGE_KEY = 'ratlab.factor';
@@ -61,14 +61,25 @@ function saveFactor(factor: TrainingFactor | undefined): void {
   } catch { /* приватный режим или запрет хранилища */ }
 }
 
+const FOLDER_ICON_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>`;
+const CHEVRON_LEFT_SVG = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
+const CHEVRON_RIGHT_SVG = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
+
 export class MainMenu {
   readonly root: HTMLDivElement;
   private readonly entries: MazeEntry[];
   private readonly controller = new AbortController();
   private selected = 0;
   private factor: TrainingFactor | undefined;
-  private readonly list = el('div', { className: 'maze-list' });
-  private readonly details = el('div', { className: 'details' });
+  private cards: HTMLElement[] = [];
+  private dotButtons: HTMLButtonElement[] = [];
+  private scrollRaf = 0;
+  private programmaticUntil = 0;
+
+  private readonly track = el('div', { className: 'carousel-track' });
+  private readonly dots = el('div', { className: 'carousel-dots' });
+  private readonly prevButton: HTMLButtonElement;
+  private readonly nextButton: HTMLButtonElement;
   private readonly factorButtons = el('div', { className: 'factor-buttons' });
   private readonly speech = el('div', { className: 'rat-speech' });
   private readonly startButton: HTMLButtonElement;
@@ -82,6 +93,7 @@ export class MainMenu {
     this.entries = [...entries];
     this.onStart = onStart;
     this.factor = initialFactor ?? loadSavedFactor();
+
     const fileInput = el('input');
     fileInput.type = 'file';
     fileInput.accept = '.txt,text/plain';
@@ -93,46 +105,92 @@ export class MainMenu {
 
     const hero = el('div', { className: 'menu-hero' },
       el('div', { className: 'rat-mascot' }, art('rat-art', ratSvg)),
-      el('div', { className: 'hero-title' },
-        el('div', { className: 'hero-badge', text: 'КОСМО-ЛАБОРАТОРИЯ · БОРТ C-137' }),
-        el('h1', { text: 'RatLab' }),
-        el('p', { className: 'subtitle', text: 'Космический картонный лабиринт — испытание для гениальной крысы' }),
+      el('div', { className: 'hero-dialog' },
+        el('div', { className: 'hero-brand' },
+          el('h1', { text: 'RatLab' }),
+          el('span', { className: 'hero-badge', text: 'БОРТ C-137' }),
+        ),
         this.speech,
       ),
     );
 
-    const factorBar = el('div', { className: 'factor-bar' },
-      el('span', { className: 'factor-label', text: 'Таблица умножения:' }),
-      this.factorButtons,
+    this.prevButton = el('button', {
+      className: 'carousel-nav carousel-prev',
+      onClick: () => this.step(-1),
+    });
+    this.prevButton.innerHTML = CHEVRON_LEFT_SVG;
+    this.prevButton.setAttribute('aria-label', 'Предыдущий лабиринт');
+
+    this.nextButton = el('button', {
+      className: 'carousel-nav carousel-next',
+      onClick: () => this.step(1),
+    });
+    this.nextButton.innerHTML = CHEVRON_RIGHT_SVG;
+    this.nextButton.setAttribute('aria-label', 'Следующий лабиринт');
+
+    const carousel = el('div', { className: 'carousel-stage' },
+      el('div', { className: 'carousel-viewport' },
+        this.prevButton,
+        this.track,
+        this.nextButton,
+      ),
+      this.dots,
     );
 
-    this.startButton = el('button', { className: 'start', text: 'Погнали за сыром!', onClick: () => this.start() });
+    const fileButton = el('button', {
+      className: 'secondary file-btn',
+      onClick: () => fileInput.click(),
+    });
+    fileButton.title = 'Открыть свой файл лабиринта (.txt)';
+    fileButton.setAttribute('aria-label', 'Открыть файл лабиринта');
+    const iconWrap = el('span', { className: 'file-btn-icon' });
+    iconWrap.innerHTML = FOLDER_ICON_SVG;
+    fileButton.append(iconWrap, el('span', { className: 'file-btn-label', text: 'Файл .txt' }));
+
+    this.startButton = el('button', {
+      className: 'start',
+      text: 'Погнали за сыром!',
+      onClick: () => this.start(),
+    });
+
+    const dock = el('div', { className: 'menu-dock' },
+      el('div', { className: 'factor-group' },
+        el('span', { className: 'factor-label', text: 'Таблица:' }),
+        this.factorButtons,
+      ),
+      el('div', { className: 'dock-actions' }, fileButton, this.startButton),
+    );
+
     this.root = el('div', { className: 'menu' },
       art('space-backdrop', spaceSvg),
       hero,
-      el('div', { className: 'menu-body' }, this.list, this.details),
-      factorBar,
-      el('div', { className: 'menu-buttons' },
-        el('button', { className: 'secondary', text: 'Открыть файл…', onClick: () => fileInput.click() }),
-        this.startButton),
-      el('p', { className: 'footnote' },
-        'Свой стенд — текстовый файл в формате YZL: откройте его кнопкой',
-        el('span', { className: 'desktop-only', text: ' или перетащите в окно' }),
-        '.',
-      ),
+      carousel,
+      dock,
+      el('p', { className: 'footnote desktop-only', text: 'Свой стенд в формате YZL можно открыть кнопкой или просто перетащить .txt в окно.' }),
       fileInput,
     );
+
+    this.setupCarouselEvents();
     this.setupDragAndDrop();
     window.addEventListener('keydown', (e) => this.onKey(e), { signal: this.controller.signal });
+    window.addEventListener('resize', () => this.centerSelected('instant'), { signal: this.controller.signal });
+
     this.renderFactors();
-    this.render();
+    this.rebuildCards();
+    this.updateSelection();
   }
 
   get visible(): boolean { return !this.root.classList.contains('hidden'); }
-  show(): void { this.root.classList.remove('hidden'); this.startButton.focus(); }
+
+  show(): void {
+    this.root.classList.remove('hidden');
+    requestAnimationFrame(() => this.centerSelected('instant'));
+  }
+
   hide(): void { this.root.classList.add('hidden'); }
 
   dispose(): void {
+    if (this.scrollRaf) cancelAnimationFrame(this.scrollRaf);
     this.controller.abort();
     document.body.classList.remove('drop-target');
   }
@@ -140,6 +198,59 @@ export class MainMenu {
   private start(): void {
     const maze = this.entries[this.selected]?.maze;
     if (maze) this.onStart(maze, this.factor);
+  }
+
+  private step(delta: number): void {
+    const n = this.entries.length;
+    if (n <= 1) return;
+    this.select((this.selected + delta + n) % n, 'smooth');
+  }
+
+  private select(index: number, scroll: 'smooth' | 'instant' | 'none' = 'smooth'): void {
+    if (this.entries.length === 0) return;
+    const clamped = Math.max(0, Math.min(this.entries.length - 1, index));
+    this.selected = clamped;
+    this.updateSelection();
+    if (scroll !== 'none') this.centerSelected(scroll);
+  }
+
+  private centerSelected(behavior: ScrollBehavior): void {
+    const card = this.cards[this.selected];
+    if (!card || this.track.clientWidth === 0) return;
+    const targetLeft = card.offsetLeft + card.offsetWidth / 2 - this.track.clientWidth / 2;
+    this.programmaticUntil = performance.now() + (behavior === 'smooth' ? 420 : 80);
+    this.track.scrollTo({ left: Math.max(0, targetLeft), behavior });
+  }
+
+  private setupCarouselEvents(): void {
+    const { signal } = this.controller;
+    this.track.addEventListener('scroll', () => {
+      if (performance.now() < this.programmaticUntil) return;
+      if (this.scrollRaf) return;
+      this.scrollRaf = requestAnimationFrame(() => {
+        this.scrollRaf = 0;
+        this.syncSelectedFromScroll();
+      });
+    }, { signal, passive: true });
+  }
+
+  private syncSelectedFromScroll(): void {
+    if (this.cards.length === 0) return;
+    const center = this.track.scrollLeft + this.track.clientWidth / 2;
+    let best = this.selected;
+    let bestDist = Infinity;
+    this.cards.forEach((card, i) => {
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const d = Math.abs(cardCenter - center);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    });
+    if (best !== this.selected) {
+      this.selected = best;
+      this.updateSelection();
+    }
   }
 
   private renderFactors(): void {
@@ -165,10 +276,11 @@ export class MainMenu {
 
   private onKey(e: KeyboardEvent): void {
     if (!this.visible || this.entries.length === 0) return;
-    if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
-      const n = this.entries.length;
-      this.selected = (this.selected + (e.code === 'ArrowDown' ? 1 : n - 1)) % n;
-      this.render();
+    if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
+      this.step(1);
+      e.preventDefault();
+    } else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') {
+      this.step(-1);
       e.preventDefault();
     } else if (e.code === 'Enter' && document.activeElement?.tagName !== 'BUTTON') {
       this.start();
@@ -180,7 +292,9 @@ export class MainMenu {
       this.entries.push(await loadUserFile(f));
       this.selected = this.entries.length - 1;
     }
-    this.render();
+    this.rebuildCards();
+    this.updateSelection();
+    requestAnimationFrame(() => this.centerSelected('smooth'));
   }
 
   private setupDragAndDrop(): void {
@@ -200,75 +314,126 @@ export class MainMenu {
     }, { signal });
   }
 
-  private render(): void {
-    this.list.replaceChildren(...this.entries.map((entry, i) => {
-      const b = el('button', {
-        className: 'maze-item',
+  private rebuildCards(): void {
+    if (this.entries.length === 0) {
+      this.cards = [];
+      this.dotButtons = [];
+      this.track.replaceChildren(
+        el('div', { className: 'maze-card selected empty-card' },
+          el('h2', { text: 'Лабиринтов нет' }),
+          el('p', { className: 'description', text: 'Откройте файл лабиринта кнопкой «Файл .txt» ниже.' }),
+        ),
+      );
+      this.dots.replaceChildren();
+      return;
+    }
+
+    this.cards = this.entries.map((entry, i) => {
+      const card = el('article', {
+        className: 'maze-card',
         onClick: () => {
-          this.selected = i;
-          this.render();
+          if (i !== this.selected) this.select(i, 'smooth');
         },
       });
+      card.tabIndex = 0;
+      card.addEventListener('keydown', (e) => {
+        if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          if (i !== this.selected) this.select(i, 'smooth');
+          else this.start();
+        }
+      });
+
       if (entry.maze) {
-        const { name, difficulty } = entry.maze;
-        b.append(el('span', { className: 'maze-item-title', text: name }));
-        if (difficulty) b.append(el('span', { className: `diff-pill diff-${difficultyLevel(difficulty)}`, text: difficulty }));
+        const m = entry.maze;
+        const steps = shortestPathLength(m) ?? 0;
+        const metaText = `${m.width}×${m.height} · ≈ ${(steps * TILE_METERS).toFixed(1)} м`;
+        const metaRow = el('div', { className: 'card-meta' });
+        if (m.difficulty) {
+          metaRow.append(el('span', { className: `diff-pill diff-${difficultyLevel(m.difficulty)}`, text: m.difficulty }));
+        }
+        metaRow.append(el('span', { className: 'card-stats', text: metaText }));
+
+        card.append(
+          el('div', { className: 'card-preview-box' },
+            el('div', { className: 'preview-frame' }, preview(m)),
+          ),
+          el('div', { className: 'card-body' },
+            el('h2', { text: m.name }),
+            metaRow,
+            el('p', { className: 'description', text: m.description }),
+          ),
+        );
       } else {
-        b.textContent = `${entry.fileName} — ошибка`;
-        b.classList.add('broken');
+        card.classList.add('broken');
+        card.append(
+          el('div', { className: 'card-body' },
+            el('h2', { text: entry.fileName }),
+            el('p', { className: 'card-stats', text: 'Файл не удалось загрузить:' }),
+            el('p', { className: 'error-text', text: entry.error ?? '' }),
+          ),
+        );
       }
-      if (i === this.selected) b.classList.add('selected');
-      return b;
-    }));
+      return card;
+    });
+
+    this.dotButtons = this.entries.map((entry, i) => {
+      const dot = el('button', {
+        className: 'carousel-dot',
+        onClick: () => this.select(i, 'smooth'),
+      });
+      const label = entry.maze?.name ?? entry.fileName;
+      dot.setAttribute('aria-label', label);
+      dot.title = label;
+      return dot;
+    });
+
+    this.track.replaceChildren(...this.cards);
+    this.dots.replaceChildren(...this.dotButtons);
+  }
+
+  private updateSelection(): void {
+    const n = this.entries.length;
+    this.cards.forEach((card, i) => {
+      const delta = i - this.selected;
+      card.classList.toggle('selected', delta === 0);
+      card.classList.toggle('neighbor-left', delta === -1);
+      card.classList.toggle('neighbor-right', delta === 1);
+      card.setAttribute('aria-current', delta === 0 ? 'true' : 'false');
+    });
+    this.dotButtons.forEach((dot, i) => {
+      const active = i === this.selected;
+      dot.classList.toggle('selected', active);
+      dot.setAttribute('aria-pressed', String(active));
+    });
+    const hasMany = n > 1;
+    this.prevButton.disabled = !hasMany;
+    this.nextButton.disabled = !hasMany;
+    this.prevButton.classList.toggle('hidden', !hasMany);
+    this.nextButton.classList.toggle('hidden', !hasMany);
+
     const entry = this.entries[this.selected];
     this.speech.textContent = ratPhrase(entry);
     this.startButton.disabled = !entry?.maze;
-    if (!entry) {
-      this.details.replaceChildren(
-        el('h2', { text: 'Лабиринтов нет' }),
-        el('p', { className: 'info', text: 'Откройте файл лабиринта кнопкой ниже.' }),
-      );
-    } else if (entry.maze) {
-      const m = entry.maze;
-      const steps = shortestPathLength(m) ?? 0;
-      const info = [m.difficulty, `${m.width}×${m.height} клеток`, `до шлюза ≈ ${(steps * TILE_METERS).toFixed(1)} м`]
-        .filter(Boolean)
-        .join(' · ');
-      this.details.replaceChildren(
-        el('div', { className: 'preview-frame' }, preview(m)),
-        el('h2', { text: m.name }),
-        el('p', { className: 'info', text: info }),
-        el('p', { className: 'description', text: m.description }),
-      );
-    } else {
-      this.details.replaceChildren(
-        el('h2', { text: entry.fileName }),
-        el('p', { className: 'info', text: 'Файл не удалось загрузить:' }),
-        el('p', { className: 'error-text', text: entry.error ?? '' }),
-      );
-    }
   }
 }
 
-/** Схема картинкой, по пикселю на клетку: картон, столешница, старт и выход. */
+/** Схема картинкой с целочисленным масштабом тайлов: картон, столешница, старт и выход. */
 function preview(maze: Maze): HTMLCanvasElement {
+  const scale = Math.max(4, Math.floor(520 / Math.max(maze.width, maze.height)));
   const canvas = el('canvas', { className: 'preview' });
-  canvas.width = maze.width;
-  canvas.height = maze.height;
+  canvas.width = maze.width * scale;
+  canvas.height = maze.height * scale;
   const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(maze.width, maze.height);
+  ctx.fillStyle = '#e4eaf0';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   maze.grid.forEach((row, r) => [...row].forEach((ch, c) => {
-    const [R, G, B] = ch === WALL ? [184, 134, 78]
-      : ch === START ? [238, 102, 74]
-        : ch === EXIT ? [255, 212, 64]
-          : [228, 234, 240];
-    const i = 4 * (r * maze.width + c);
-    img.data.set([R, G, B, 255], i);
+    if (ch === WALL) ctx.fillStyle = '#b8864e';
+    else if (ch === START) ctx.fillStyle = '#ee664a';
+    else if (ch === EXIT) ctx.fillStyle = '#ffd440';
+    else return;
+    ctx.fillRect(c * scale, r * scale, scale, scale);
   }));
-  ctx.putImageData(img, 0, 0);
-  const scale = Math.max(1, Math.floor(Math.min(440 / maze.width, 230 / maze.height)));
-  canvas.style.setProperty('--preview-w', `${maze.width * scale}px`);
-  canvas.style.setProperty('--preview-ratio', String(maze.width / maze.height));
   canvas.style.aspectRatio = `${maze.width} / ${maze.height}`;
   return canvas;
 }

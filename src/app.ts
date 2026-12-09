@@ -18,7 +18,7 @@ import { MainMenu } from './ui/menu.ts';
 
 type State = 'menu' | 'loading' | 'playing' | 'paused' | 'won';
 
-/** Параметры отладки из адреса страницы: ?maze=03-korolevskiy&at=23,19,90,0&autowalk&speed=1000000&seed=42&factor=7 */
+/** Параметры отладки из адреса страницы: ?maze=04-gamma&at=23,19,90,0&autowalk&speed=1000000&seed=42&factor=7 */
 export interface DebugOptions {
   maze?: string;
   at?: number[];

@@ -54,6 +54,7 @@ export class Maze {
   get height(): number { return this.grid.length; }
   get difficulty(): string { return this.meta.get('difficulty') ?? ''; }
   get description(): string { return this.meta.get('description') ?? ''; }
+  get speech(): string { return this.meta.get('speech') ?? ''; }
 
   inBounds(col: number, row: number): boolean {
     return col >= 0 && row >= 0 && col < this.width && row < this.height;
